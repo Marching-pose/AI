@@ -1,3 +1,16 @@
+# secrets
 .env
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# generated at runtime (rebuilt from data/processed/kb_chunks.jsonl)
 vectorstore/
-__pycache__
+
+# source documents & raw DS data: contains real customer names (Sumber_Data = "Asli")
+source/
+data/raw/main_data.csv

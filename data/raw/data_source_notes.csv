@@ -1,0 +1,13 @@
+Item,Keterangan
+Tujuan sheet ini,"Menjelaskan sumber dan cara pembuatan data, sesuai ketentuan Capstone Asah 2026 (data dummy/sintetis wajib diberi label, sumber/cara pembuatan, dan keterbatasan)."
+Kolom Sumber_Data,"""Asli"" = pesanan nyata UMKM (149 baris, Jan 2025 - Jul 2026). ""Simulasi"" = baris buatan (5.000 baris, 1 Jan 2015 - 10 Jul 2026). Gunakan filter kolom Q untuk memisahkan keduanya."
+Cara pembuatan data simulasi,"Dibuat dengan skrip Python berbantuan AI (Claude) berdasarkan struktur kolom data asli, daftar produk dan harga katalog UMKM, serta asumsi di bawah. Bukan hasil pencatatan transaksi."
+Asumsi 1: harga,Semua harga satuan mengikuti katalog UMKM saat ini dan dianggap tetap untuk semua tahun (tanpa penyesuaian inflasi).
+Asumsi 2: volume dan tren,"Jumlah pesanan per tahun naik bertahap dari 2015 ke 2025, turun di 2020 dan pulih sebagian di 2021. Ini asumsi, bukan fakta usaha."
+Asumsi 3: musiman,"Pesanan lebih banyak di bulan Agustus dan lebih sedikit di hari Minggu. Label momen ""Takbiran"" dikaitkan dengan perkiraan tanggal Idul Fitri tiap tahun."
+Asumsi 4: pelanggan,"Nama, alamat, dan nomor HP pelanggan simulasi adalah fiktif (nomor HP bertopeng XXXX). Satu pelanggan rata-rata memesan sekitar 2 kali."
+Asumsi 5: kolom lain,"Status_Pembayaran selalu ""Lunas"". Keterangan_Order = ""Baru"" untuk kemunculan pertama pelanggan di data simulasi, selanjutnya ""Repeat Order"". Kategori_Produk di baris simulasi memakai rumus Excel biasa."
+Asumsi 6: nomor pesanan,"ID simulasi memakai 5 digit per tahun (contoh MP-2015-00001). Untuk 2025-2026, nomor melanjutkan ID data asli sehingga tidak berurutan mengikuti tanggal."
+Keterbatasan 1,"Data simulasi tidak mencerminkan transaksi nyata. Tren, musim, omzet, dan perilaku pelanggan di dalamnya hanya cerminan asumsi di atas, bukan temuan tentang usaha."
+Keterbatasan 2,"Volume simulasi 2025-2026 (sekitar 940 baris) jauh di atas data asli (149 baris). Untuk analisis periode 2025-2026, filter Sumber_Data = ""Asli""."
+Keterbatasan 3,"Data simulasi tidak boleh disajikan sebagai data operasional nyata UMKM (ketentuan Asah 2026, bagian Data Science)."

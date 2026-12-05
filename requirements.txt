@@ -1,0 +1,18 @@
+# Layanan Gen AI (FastAPI). Python 3.11/3.12.
+# scikit-learn WAJIB sama persis dengan versi saat training (lihat models/metrics.json -> meta.sklearn_version),
+# termasuk saat training di Google Colab.
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+pydantic==2.14.4
+python-dotenv==1.2.4
+scikit-learn==1.9.1
+joblib==1.6.0
+numpy==2.5.5
+pandas==3.1.2
+google-genai==3.6.1
+httpx==0.29.0
+
+# RAG: vector database + model embedding.
+# Jika tidak terpasang, retriever otomatis memakai TF-IDF (lihat app/services/retriever.py).
+chromadb==1.5.9
+sentence-transformers>=3.0

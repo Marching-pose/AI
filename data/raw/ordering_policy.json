@@ -1,0 +1,22 @@
+{
+  "_sumber": "Dokumen teks website 'KATA-KATA MARCHING POSE' (bagian How to Order), Project Plan A26-CS056, dan FAQ knowledge base tim Data Science.",
+  "alur_pemesanan": [
+    "Pilih produk: jelajahi katalog di website Marching Pose (pelanggan perlu membuat akun dan login).",
+    "Isi formulir pemesanan: identitas dan kontak, produk, jumlah, spesifikasi, dan catatan kebutuhan.",
+    "Konsultasi: tekan tombol untuk membuat pesan WhatsApp otomatis, lalu kirim ke owner untuk membahas spesifikasi, jumlah, dan kebutuhan custom.",
+    "Konfirmasi pesanan: sepakati detail produk, harga, dan pembayaran bersama owner.",
+    "Proses pesanan: pesanan disiapkan atau diproduksi setelah DP 50% diterima.",
+    "Pengiriman: produk dikirim atau diambil sesuai kesepakatan setelah pelunasan."
+  ],
+  "status_pesanan": {
+    "menunggu_dp": "Pesanan sudah dicatat dan menunggu pembayaran DP.",
+    "dalam_produksi": "DP sudah diterima dan pesanan sedang dikerjakan.",
+    "siap_kirim": "Pesanan selesai dan siap dikirim atau diambil.",
+    "selesai": "Pesanan sudah diterima pelanggan dan pembayaran lunas."
+  },
+  "minimal_order": "Tidak ada minimal pembelian. Produk dapat dipesan satuan, baik alat drumband, seragam, sepatu, topi, maupun perlengkapan lainnya.",
+  "estimasi_waktu_produksi": "Barang ready stock langsung siap kirim setelah pelunasan. Pesanan yang perlu diproduksi atau custom memerlukan sekitar 1 sampai 4 minggu, tergantung jenis, jumlah, dan spesifikasi pesanan.",
+  "pengiriman": "Wilayah Yogyakarta: dikirim langsung (biasanya lewat GoSend/GrabExpress sesuai tarif aplikasi) atau diambil sendiri di kantor. Luar Yogyakarta: jasa ekspedisi jalur darat, laut, atau udara. Ongkos kirim mengikuti tarif ekspedisi dan dikonfirmasi owner. Nomor resi diinformasikan owner setelah barang dikirim. Pengiriman belum termasuk asuransi.",
+  "repeat_order": "Pelanggan lama dapat memesan ulang dengan menyebutkan nama/instansi atau pesanan sebelumnya, sehingga spesifikasi lama bisa dipakai kembali.",
+  "catatan_musim_ramai": "Permintaan biasanya meningkat menjelang April, Agustus (HUT RI), dan Desember, sehingga pemesanan lebih awal disarankan."
+}

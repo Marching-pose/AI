@@ -1,0 +1,8 @@
+.venv
+.env
+source
+vectorstore
+notebooks
+test
+data/raw
+**/__pycache__

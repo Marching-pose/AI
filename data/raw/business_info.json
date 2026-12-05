@@ -1,0 +1,18 @@
+{
+  "_sumber": "Dokumen teks website 'KATA-KATA MARCHING POSE' dan FAQ knowledge base dari tim Data Science (status 'Sesuai info owner'). Nilai yang diawali 'TODO' otomatis dilewati saat membangun knowledge base.",
+  "nama_usaha": "Marching Pose (tagline: All About Marching)",
+  "tentang": "Marching Pose adalah produsen dan penyedia perlengkapan drumband dan marching band yang berbasis di Yogyakarta dan berdiri sejak tahun 2005. Dengan pengalaman lebih dari dua dekade, Marching Pose telah menjadi bagian dari perjalanan berbagai tim, sekolah, instansi, dan komunitas dengan pelanggan yang tersebar di berbagai wilayah Indonesia.",
+  "keunggulan": [
+    "Lebih dari 20 tahun pengalaman di dunia drumband dan marching band sejak 2005.",
+    "Melayani pelanggan dari berbagai daerah di seluruh Indonesia.",
+    "Pilihan produk lengkap, baik produksi lokal maupun produk impor dari berbagai merek internasional.",
+    "Layanan custom: desain, warna, bahan, dan spesifikasi produk dapat disesuaikan dengan identitas tim.",
+    "Tersedia paket alat musik dan paket seragam drumband untuk berbagai jenjang."
+  ],
+  "produk_yang_dijual": "Alat musik (melodis, perkusi, tiup), kostum dan atribut tim (seragam, sepatu, topi, maskot), atribut dan aksesori mayoret, aksesori, sparepart, stik dan pemukul, serta paket produk alat dan seragam drumband untuk TK, SD, SMP, SMA, dan umum.",
+  "segmen_pelanggan": "Sekolah (TK hingga SMA/SMK), sekolah kedinasan, instansi pemerintahan, komunitas, dan toko alat musik.",
+  "alamat_lengkap": "Jl. Golo, UH V No.896, Pandeyan, Kec. Umbulharjo, Kota Yogyakarta, Daerah Istimewa Yogyakarta 55161. Lokasi dapat dicari di Google Maps: https://maps.app.goo.gl/ZNTgi8tMrhmE4pna6",
+  "jam_operasional": "Pukul 09.00-17.00 WIB. Untuk datang di luar jam tersebut atau pada hari Minggu, hubungi owner melalui WhatsApp terlebih dahulu.",
+  "media_sosial": "Instagram @marchingpose (https://www.instagram.com/marchingpose)",
+  "kontak_whatsapp": "TODO: nomor WhatsApp resmi owner (juga isi OWNER_WA_NUMBER di .env)"
+}

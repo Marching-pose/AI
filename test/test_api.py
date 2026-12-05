@@ -1,0 +1,135 @@
+from conftest import HEADERS, FakeLLM
+
+from app.services.llm import LLMQuotaExceeded
+
+
+def test_health(client):
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json()["model_loaded"] is True
+
+
+def test_requires_api_key(client):
+    r = client.post("/api/v1/predict-intent", json={"text": "harga snare"})
+    assert r.status_code == 401
+    assert r.json()["error"]["code"] == "UNAUTHORIZED"
+
+
+def test_predict_intent_contract(client):
+    r = client.post("/api/v1/predict-intent", json={"text": "harga snare drum berapa kak"}, headers=HEADERS)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["intent"] in {"tanya_produk", "pemesanan", "keluhan", "lainnya"}
+    assert 0 <= body["confidence"] <= 1
+
+
+def test_invalid_input_empty_and_too_long(client):
+    for payload in ({"text": "   "}, {"text": "a" * 501}, {}):
+        r = client.post("/api/v1/predict-intent", json=payload, headers=HEADERS)
+        assert r.status_code == 422
+        assert r.json()["error"]["code"] == "INVALID_INPUT"
+
+
+def test_customer_rag_uses_llm_and_returns_sources(client):
+    svc = client.app.state.chat_service
+    old, svc.llm = svc.llm, FakeLLM("Ada Kak, snare drum mulai Rp 435.000.")
+    try:
+        r = client.post("/api/v1/chat/customer", json={"message": "harga snare drum berapa kak", "session_id": "s1"}, headers=HEADERS)
+    finally:
+        svc.llm = old
+    body = r.json()
+    assert r.status_code == 200
+    assert body["route"] == "rag" and body["fallback"] is False
+    assert body["answer"].startswith("Ada Kak") and body["sources"] and body["session_id"] == "s1"
+
+
+def test_customer_fallback_when_quota_exceeded(client):
+    svc = client.app.state.chat_service
+    old, svc.llm = svc.llm, FakeLLM(error=LLMQuotaExceeded("quota"))
+    try:
+        r = client.post("/api/v1/chat/customer", json={"message": "harga snare drum berapa kak"}, headers=HEADERS)
+    finally:
+        svc.llm = old
+    body = r.json()
+    assert r.status_code == 200 and body["fallback"] is True
+    assert body["whatsapp_url"].startswith("https://wa.me/6281234567890")
+
+
+def test_complaint_is_handed_off_without_llm(client):
+    svc = client.app.state.chat_service
+    fake = FakeLLM()
+    old, svc.llm = svc.llm, fake
+    try:
+        r = client.post("/api/v1/chat/customer", json={"message": "barang yang saya terima rusak, saya kecewa, minta ganti"}, headers=HEADERS)
+    finally:
+        svc.llm = old
+    body = r.json()
+    assert body["intent"] == "keluhan" and body["handoff"] is True and body["route"] == "handoff"
+    assert fake.calls == []
+
+
+def test_owner_chat_and_llm_error_mapping(client):
+    svc = client.app.state.chat_service
+    payload = {"question": "omzet bulan ini berapa?", "sales_context": {"periode": "2026-11", "total_omzet": 48250000}}
+    old = svc.llm
+    try:
+        svc.llm = FakeLLM("Omzet November 2026 Rp 48.250.000.")
+        r = client.post("/api/v1/chat/owner", json=payload, headers=HEADERS)
+        assert r.status_code == 200 and "48.250.000" in r.json()["answer"]
+        assert "48250000" in svc.llm.calls[0][0]["text"]
+
+        svc.llm = FakeLLM(error=LLMQuotaExceeded("quota"))
+        r = client.post("/api/v1/chat/owner", json=payload, headers=HEADERS)
+        assert r.status_code == 429 and r.json()["error"]["code"] == "LLM_QUOTA_EXCEEDED"
+    finally:
+        svc.llm = old
+
+
+def test_owner_requires_sales_context(client):
+    r = client.post("/api/v1/chat/owner", json={"question": "omzet?", "sales_context": {}}, headers=HEADERS)
+    assert r.status_code == 422
+
+
+def test_out_of_context_is_refused_without_llm(client):
+    svc = client.app.state.chat_service
+    fake = FakeLLM()
+    old, svc.llm = svc.llm, fake
+    try:
+        r = client.post("/api/v1/chat/customer", json={"message": "siapa presiden indonesia sekarang?"}, headers=HEADERS)
+    finally:
+        svc.llm = old
+    body = r.json()
+    assert body["route"] == "refusal" and "hanya dapat membantu" in body["answer"]
+    assert fake.calls == []
+
+
+def test_store_info_with_intent_lainnya_is_answered_via_rag(client):
+    # FAQ tim DS memberi label "lainnya" untuk info toko -> tetap dijawab dari knowledge base
+    svc = client.app.state.chat_service
+    fake = FakeLLM("Jam operasional kami 09.00-17.00 WIB, Kak.")
+    old, svc.llm = svc.llm, fake
+    try:
+        r = client.post("/api/v1/chat/customer", json={"message": "toko buka jam berapa?"}, headers=HEADERS)
+    finally:
+        svc.llm = old
+    body = r.json()
+    assert body["intent"] == "lainnya" and body["route"] == "rag"
+    assert any(s["title"] == "Jam buka" for s in body["sources"]) and len(fake.calls) == 1
+
+
+def test_greeting_uses_template(client):
+    r = client.post("/api/v1/chat/customer", json={"message": "halo kak"}, headers=HEADERS)
+    assert r.json()["route"] == "greeting"
+
+
+def test_complaint_uses_ds_faq_answer_and_whatsapp(client):
+    svc = client.app.state.chat_service
+    fake = FakeLLM()
+    old, svc.llm = svc.llm, fake
+    try:
+        r = client.post("/api/v1/chat/customer", json={"message": "barang datang rusak kak"}, headers=HEADERS)
+    finally:
+        svc.llm = old
+    body = r.json()
+    assert body["handoff"] is True and "foto/video" in body["answer"]
+    assert body["whatsapp_url"].startswith("https://wa.me/62") and fake.calls == []

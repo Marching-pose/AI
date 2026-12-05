@@ -1,0 +1,143 @@
+# Gen AI — Chatbot Marching Pose
+
+Layanan AI untuk **Sistem Manajemen Pesanan dan Laporan Penjualan Berbasis AI pada Marching Pose** (Capstone Asah 2026, tim A26-CS056).
+Isinya model **klasifikasi intent** buatan tim dan **chatbot RAG** berbasis Gemini, disajikan melalui REST API FastAPI untuk backend Express.
+
+Arsitektur: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Kontrak API: [docs/api_contract.md](docs/api_contract.md) · Perbandingan model: [docs/model_comparison.md](docs/model_comparison.md)
+
+## 1. Permasalahan
+
+**Pengguna sasaran**
+- **Calon pelanggan dan pelanggan**: sekolah TK–SMA, sekolah kedinasan, instansi pemerintah, komunitas, dan toko alat musik dari berbagai daerah. Mereka bertanya soal produk, harga, custom, pemesanan, dan pengiriman.
+- **Owner Marching Pose**: ingin cepat mengetahui kondisi penjualan.
+
+**Sebelum ada solusi:** semua pertanyaan pelanggan dijawab manual oleh owner lewat WhatsApp, sering kali pertanyaan yang sama berulang (harga, ukuran, DP, ongkir). Keluhan bercampur dengan pertanyaan biasa, dan rekap penjualan dihitung manual dari nota.
+
+**Solusi AI**
+1. Model klasifikasi intent (`tanya_produk`, `pemesanan`, `keluhan`, `lainnya`) mengarahkan pesan ke alur yang tepat.
+2. Pertanyaan produk, pemesanan, dan info toko dijawab chatbot RAG dari knowledge base yang berasal dari owner dan tim Data Science.
+3. Keluhan dijawab dengan jawaban baku dari FAQ keluhan lalu diteruskan ke owner (link WhatsApp). Pertanyaan di luar konteks ditolak dengan sopan.
+4. Chatbot owner menjelaskan ringkasan penjualan yang dihitung backend dari database.
+
+## 2. Sumber data, model, dan library
+
+| Item | Sumber | Catatan |
+|---|---|---|
+| FAQ knowledge base | Tim Data Science (`data/raw/faq_knowledge_base.csv`) | 127 pertanyaan berlabel intent beserta jawabannya, sebagian besar berstatus "Sesuai info owner" / "Sesuai katalog owner". Dipakai sebagai knowledge base **dan** tambahan data latih intent. |
+| Katalog & harga resmi | Dokumen teks website dari owner (`data/raw/catalog_official.json`) | 25 produk dalam 8 kategori, disalin apa adanya dari dokumen owner. |
+| Profil, alur pemesanan, pembayaran | Dokumen teks website + FAQ tim DS + Project Plan (`data/raw/*.json`) | Alamat, jam buka, DP 50%, metode pembayaran, waktu produksi, pengiriman. Nomor WhatsApp owner masih `TODO`. |
+| Dataset intent sintetis | Dibuat tim Gen AI dengan template (`scripts/generate_intent_dataset.py`) | Menambah variasi kalimat. Label mengikuti aturan FAQ tim DS. Bukan percakapan nyata. |
+| Holdout manual | Ditulis manual oleh tim Gen AI (`data/eval/intent_holdout_manual.csv`) | 60 kalimat, ditulis terpisah dari template dan FAQ. |
+| Data transaksi | Tim Data Science (`main_data.csv`, opsional) | 149 baris Asli + 5.000 baris Simulasi. **Tidak dipakai** untuk harga karena mayoritas simulasi, dan tidak di-commit karena baris Asli memuat nama pelanggan. |
+| Model embedding | [sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2) | Model pendukung siap pakai (diizinkan untuk Side Quest). |
+| LLM generatif | Gemini API (model Flash, Google AI Studio) | Hanya untuk merangkai jawaban, **bukan** pengganti model intent. |
+| Library | scikit-learn, pandas, numpy, FastAPI, Pydantic, ChromaDB, sentence-transformers, google-genai | Versi di `requirements.txt`. |
+
+## 3. Preprocessing
+
+Modul [app/services/preprocess.py](app/services/preprocess.py) dipakai sama persis saat training dan saat inferensi di API:
+1. lowercase
+2. hapus URL, email, dan nomor HP
+3. normalisasi huruf berulang ("sampaiii" → "sampai")
+4. hapus tanda baca (angka dipertahankan karena ukuran seperti "14 inch" penting)
+5. normalisasi kata tidak baku dan singkatan chat (±80 entri, misalnya "brp" → "berapa", "gak" → "tidak")
+
+Stopword **tidak** dihapus, karena kata seperti "tidak", "belum", dan "kok" adalah penanda keluhan. Duplikat setelah preprocessing dibuang dan kalimat dengan label bertentangan dihapus, sehingga tersisa 1.238 baris (1.116 sintetis + 122 FAQ tim DS). Baris placeholder di FAQ DS dilewati.
+
+## 4. Model klasifikasi intent
+
+**Keseimbangan kelas:** tanya_produk 366, pemesanan 310, keluhan 288, lainnya 274 (rasio 1,34, masih seimbang). `class_weight="balanced"` tetap dipakai.
+
+**Aturan label:** mengikuti FAQ tim DS. Pertanyaan info toko (jam buka, alamat, hari buka) berlabel `lainnya`, dan pertanyaan waktu produksi serta minimal order berlabel `tanya_produk`. Template sintetis dan satu label holdout ("tokonya buka hari minggu?") disesuaikan dengan aturan ini.
+
+**Pencegahan kebocoran data:** split 80:20 memakai `StratifiedGroupKFold` berbasis grup. Kalimat dari template yang sama tidak muncul di train dan test sekaligus, dan setiap pertanyaan FAQ DS menjadi grupnya sendiri.
+
+**Perbandingan model (metrik sama: macro-F1)**: tabel lengkap ada di [docs/model_comparison.md](docs/model_comparison.md).
+
+| Model | CV macro-F1 (train) | Test macro-F1 | Holdout manual macro-F1 |
+|---|---|---|---|
+| MultinomialNB (TF-IDF kata) | 0,649 ± 0,096 | 0,759 | 0,752 |
+| LogisticRegression (TF-IDF kata) | 0,707 ± 0,062 | 0,834 | 0,784 |
+| **LogisticRegression (TF-IDF kata+karakter)** | **0,724 ± 0,103** | **0,851** | **0,851** |
+| LinearSVC terkalibrasi (TF-IDF kata+karakter) | 0,710 ± 0,090 | 0,822 | 0,805 |
+
+**Alasan pemilihan:** LogisticRegression dengan fitur kata + n-gram karakter memiliki CV macro-F1 tertinggi. N-gram karakter membuat model tahan terhadap typo dan singkatan, dan model ini menghasilkan probabilitas langsung yang dipakai sebagai `confidence` untuk routing. Pemilihan hanya berdasarkan CV pada train, jadi test dan holdout tidak dipakai untuk memilih.
+
+**Hyperparameter tuning** (GridSearchCV, GroupKFold): `C=20`, n-gram karakter (2,4). CV macro-F1 naik 0,724 → 0,733, tetapi holdout turun 0,851 → 0,820. Parameter hasil tuning tetap dipakai karena keputusan diambil dari CV, bukan dari holdout.
+**Augmentasi** (typo, tukar huruf, singkatan chat, hapus kata; hanya pada data train): baris train 990 → 1.600. Test macro-F1 0,844 → 0,850, holdout tetap 0,820. Augmentasi dipakai di model final.
+
+**Dampak FAQ tim DS:** sebelum FAQ DS ditambahkan (hanya data sintetis), test macro-F1 model terpilih ±0,65 dan holdout ±0,78. Setelah ditambahkan, test menjadi 0,85 dan holdout model final 0,82.
+
+**Keterbatasan:** pertanyaan FAQ DS ditulis oleh tim, bukan diambil dari chat asli pelanggan, dan holdout hanya 60 kalimat. Kesalahan yang masih terjadi pada holdout (11 dari 60):
+- pertanyaan biasa yang mengandung kata negatif ("bahannya panas gak?") terbaca sebagai keluhan;
+- keluhan tanpa kata emosi seperti "kecewa" atau "rusak" ("ringnya bengkok", "stik patah", "minta pengembalian dana") terbaca sebagai `tanya_produk`. Pesan ini masuk jalur RAG; jika tidak ada dokumen relevan, pelanggan diarahkan ke WhatsApp owner;
+- pertanyaan di luar topik yang pendek ("cara install windows") terbaca sebagai `tanya_produk`/`pemesanan`. Pesan ini tetap ditolak lewat guardrail dokumen atau prompt. Langkah perbaikan berikutnya adalah menambah pertanyaan nyata dari chat WhatsApp owner (dianonimkan) ke `data/raw/intent_real.csv`, lalu menjalankan ulang training.
+
+## 5. RAG dan prompt
+
+- **Knowledge base:** 175 chunk, terdiri dari katalog resmi (25 produk + 9 ringkasan kategori), profil usaha (8), pemesanan (7), pembayaran (5), FAQ tim DS (110), dan FAQ keluhan (11). Sapaan dan contoh penolakan dari FAQ DS tidak dimasukkan.
+- **Retriever hybrid** = embedding (ChromaDB) × 0,3 + TF-IDF × 0,7. Evaluasi pada 16 pertanyaan gaya chat yang kalimatnya berbeda dari FAQ (satu pertanyaan boleh punya beberapa dokumen benar):
+
+  | Retriever | hit@1 | hit@4 |
+  |---|---|---|
+  | TF-IDF | 0,75 | 0,88 |
+  | Embedding (Chroma) | 0,69 | 0,88 |
+  | Hybrid (dipakai) | 0,69 | 0,88 |
+
+  Pada knowledge base baru ini, hybrid belum lebih baik daripada TF-IDF untuk hit@1. Keduanya sama untuk hit@4, yaitu jumlah dokumen yang dikirim ke Gemini. Hybrid tetap dipakai karena embedding menangkap makna ("kirim ke papua" → pengiriman luar pulau) dan menolak lebih banyak pertanyaan di luar konteks sebelum memanggil LLM (lihat di bawah). Bobot 0,3 sengaja tidak di-tuning ulang pada 16 pertanyaan yang sama agar tidak overfitting.
+- **Prompt terstruktur:** system prompt dengan aturan (hanya dari konteks, harga sesuai katalog resmi, tidak menebak harga produk yang tidak ada, arahkan ke WhatsApp owner jika konteks memintanya, sapaan "Kak", maksimal 4 kalimat, tahan prompt injection) ditambah 4 contoh few-shot. Lihat `app/prompts/`.
+- **Routing:**
+  - `tanya_produk` / `pemesanan` → RAG + Gemini.
+  - `keluhan` → jawaban FAQ keluhan tim DS yang paling mirip (skor TF-IDF ≥ 0,30; jika tidak, template umum) + link WhatsApp owner, **tanpa** LLM.
+  - `lainnya` → sapaan dijawab template. Selain itu dicari di knowledge base dengan ambang 1,8× lebih ketat, karena FAQ DS memberi label `lainnya` juga untuk info toko. Info toko asli memiliki skor ≥ 0,42, sedangkan pertanyaan di luar topik ≤ 0,33.
+- **Guardrail berlapis untuk pertanyaan di luar konteks:**
+  1. Tidak ada dokumen yang cukup relevan → ditolak tanpa memanggil LLM.
+  2. System prompt Gemini juga menolak topik di luar usaha.
+
+### Uji ≥10 pertanyaan di luar konteks
+
+Sudah tersedia 12 pertanyaan di `data/eval/ooc_questions.json`. Tanpa Gemini (hanya lapisan 1), **9/12 sudah ditolak** dengan retriever hybrid (8/12 dengan TF-IDF saja). Tiga sisanya ("cara membuat rendang", "harga iPhone", "toko lain yang lebih murah") diteruskan ke Gemini.
+> **TODO:** jalankan `notebooks/03_rag_chatbot_evaluation.ipynb` dengan `GEMINI_API_KEY`, lalu salin tabel dari `docs/ooc_test_results.md` ke sini.
+
+## 6. Penanganan error
+
+| Kondisi | Perilaku |
+|---|---|
+| Input kosong / > 500 karakter | 422 `INVALID_INPUT` |
+| Gemini kuota habis / timeout / mati (chat pelanggan) | 200, `fallback: true`, jawaban dari dokumen paling relevan + link WhatsApp |
+| Gemini gagal (chat owner) | 429 / 504 / 503 dengan kode error yang jelas |
+| Model belum dilatih | 503 `MODEL_NOT_LOADED`, `/health` = `degraded` |
+| `chromadb`/embedding tidak tersedia | otomatis memakai retriever TF-IDF |
+| `OWNER_WA_NUMBER` belum diisi | `whatsapp_url: null`, jawaban tetap mengarahkan ke WhatsApp owner |
+
+## 7. Menjalankan
+
+```bash
+cd genAI
+py -3.12 -m venv .venv && .venv\Scripts\activate      # Python 3.11/3.12 (bukan 3.14)
+pip install -r requirements-dev.txt
+copy .env.example .env                                  # isi GEMINI_API_KEY, OWNER_WA_NUMBER, SERVICE_API_KEY
+
+python scripts/build_knowledge_base.py                  # katalog + profil + FAQ DS -> knowledge base
+python scripts/generate_intent_dataset.py               # dataset sintetis
+python scripts/train_intent.py                          # training + perbandingan model
+
+uvicorn app.main:app --reload --port 8000               # Swagger: http://localhost:8000/docs
+pytest test -q
+```
+
+Notebook ada di `notebooks/` (01 data & preprocessing, 02 training & perbandingan, 03 evaluasi RAG & chatbot). Semuanya bisa dibuka di **Google Colab**, karena sel pertama otomatis meng-clone repo dan memasang dependensi. Di Colab, simpan `GEMINI_API_KEY` di menu Secrets.
+
+## 8. Struktur folder
+
+```
+app/            FastAPI: main.py, schemas.py, routers/, services/, prompts/
+data/raw/       FAQ tim DS, katalog resmi, profil/kebijakan (+ main_data.csv opsional, tidak di-commit)
+data/processed/ catalog.json, kb_chunks.jsonl, intent_dataset.csv
+data/eval/      holdout manual + pertanyaan di luar konteks
+models/         intent_clf.joblib + metrics.json
+scripts/        build_knowledge_base.py, generate_intent_dataset.py, train_intent.py, make_notebooks.py
+notebooks/      01–03
+test/           pytest (Gemini di-mock)
+docs/           arsitektur, kontrak API, perbandingan model
+```

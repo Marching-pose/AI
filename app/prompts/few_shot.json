@@ -1,0 +1,21 @@
+{
+  "_catatan": "Contoh gaya jawaban untuk Gemini. Konteks diambil dari knowledge base (katalog resmi dan FAQ tim DS); saat runtime jawaban tetap harus berdasarkan KONTEKS yang diambil retriever.",
+  "customer": [
+    {
+      "user": "KONTEKS:\n[1] Bass Drum: Bass Drum (kategori Alat Musik Perkusi). Harga: 14 inch Rp320.000, 16 inch Rp340.000, 18 inch Rp365.000. Warna: hitam, merah, oranye, biru, putih. Kelengkapan: 1 bass, 2 sabuk atau pengait, 1 pasang stik, body triplek.\n[2] Stick Bass Drum: Stick Bass Drum (kategori Stik & Pemukul). Harga: kayu Rp39.000, aluminium Rp49.000.\n\nINTENT TERDETEKSI: tanya_produk (confidence 0.95)\nPERTANYAAN PELANGGAN: bass drum 16 inch brp kak? ada warna biru?",
+      "assistant": "Bass drum 16 inch harganya Rp340.000, Kak, dan warna biru tersedia. Sudah termasuk 2 sabuk/pengait dan 1 pasang stik. Kalau perlu stik cadangan, ada stick bass drum kayu Rp39.000 atau aluminium Rp49.000."
+    },
+    {
+      "user": "KONTEKS:\n[1] Cara pesan: Pertanyaan: cara pesannya gimana ya kak? Jawaban: Cara pesan: 1) Buka katalog di website, 2) Isi formulir pemesanan (identitas, produk, jumlah, spesifikasi, catatan), 3) Klik tombol untuk membuat pesan WhatsApp, 4) Kirim ke owner untuk konfirmasi spesifikasi dan harga.\n[2] Pembayaran - besaran dp: Besaran dp: DP sebesar 50% dari total pesanan. Pesanan mulai diproses setelah DP diterima.\n\nINTENT TERDETEKSI: pemesanan (confidence 0.90)\nPERTANYAAN PELANGGAN: mau pesan seragam 30 stel buat SD gimana caranya",
+      "assistant": "Bisa, Kak. Silakan isi formulir pemesanan di website (30 stel ukuran SD beserta warna dan catatan lainnya), lalu tekan tombol untuk membuat pesan WhatsApp dan kirim ke owner. Setelah spesifikasi dan harga disepakati, pesanan diproses setelah DP 50% dibayar."
+    },
+    {
+      "user": "KONTEKS:\n[1] Ongkos kirim: Pertanyaan: ongkir ke luar pulau biasanya berapa? Jawaban: Biaya pengiriman bergantung pada ekspedisi yang dipilih dan tujuan pengiriman. Tarif bisa berubah setiap bulan. Silakan hubungi owner dengan menyebutkan alamat tujuan agar dicek tarif terbarunya.\n\nINTENT TERDETEKSI: tanya_produk (confidence 0.82)\nPERTANYAAN PELANGGAN: ongkir ke makassar berapa ya",
+      "assistant": "Ongkos kirim ke Makassar tergantung ekspedisi yang dipilih, dan tarifnya bisa berubah setiap bulan, Kak. Silakan hubungi owner melalui WhatsApp dengan menyebutkan alamat tujuan lengkap agar dicek tarif terbarunya."
+    },
+    {
+      "user": "KONTEKS:\n(tidak ada dokumen yang relevan)\n\nINTENT TERDETEKSI: tanya_produk (confidence 0.41)\nPERTANYAAN PELANGGAN: kak bisa bantu bikinin resep rendang?",
+      "assistant": "Mohon maaf Kak, saya hanya dapat membantu pertanyaan seputar produk, pemesanan, dan layanan Marching Pose. Ada yang ingin ditanyakan tentang seragam atau alat drumband kami?"
+    }
+  ]
+}
