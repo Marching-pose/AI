@@ -1,6 +1,6 @@
 # Perbandingan Model Klasifikasi Intent
 
-_Dibuat otomatis oleh `scripts/train_intent.py` pada 2026-12-05T23:08:03+00:00 (scikit-learn 1.9.1)._
+_Dibuat otomatis oleh `scripts/train_intent.py` pada 2026-12-07T14:01:03+00:00 (scikit-learn 1.9.1)._
 
 Sumber data: sintetis_template 1116, faq_ds 122 baris (setelah preprocessing & dedup).
 

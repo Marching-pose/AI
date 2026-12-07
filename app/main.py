@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.config import settings
 from app.deps import ServiceError
@@ -77,6 +77,12 @@ async def validation_error_handler(_: Request, exc: RequestValidationError):
 async def unhandled_error_handler(_: Request, exc: Exception):
     log.exception("Unhandled error: %s", exc)
     return _error(500, "INTERNAL_ERROR", "Terjadi kesalahan pada layanan AI.")
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    # halaman utama (mis. tab App di Hugging Face Spaces) langsung ke Swagger
+    return RedirectResponse(url="/docs")
 
 
 @app.get("/health", response_model=HealthResponse, tags=["health"])

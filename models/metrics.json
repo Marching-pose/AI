@@ -6,7 +6,7 @@
       "tfidf__char__ngram_range": "(2, 4)"
     },
     "augmentation": true,
-    "trained_at": "2026-12-05T23:08:03+00:00",
+    "trained_at": "2026-12-07T14:01:03+00:00",
     "sklearn_version": "1.9.1",
     "n_train_rows": 1950,
     "labels": [
