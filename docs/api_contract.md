@@ -71,7 +71,7 @@ Response 200:
   "route": "rag",
   "handoff": false,
   "fallback": false,
-  "whatsapp_url": "https://wa.me/62812xxxxxxx?text=Halo%20Marching%20Pose%2C%20saya%20ingin%20bertanya%3A%20...",
+  "whatsapp_url": "https://wa.me/628122951360?text=Halo%20Marching%20Pose%2C%20saya%20ingin%20bertanya%3A%20...",
   "sources": [ { "title": "Warna seragam custom", "source": "faq", "score": 0.71 } ],
   "session_id": "optional-id-dari-frontend"
 }
@@ -87,25 +87,80 @@ Response 200:
 
 ## `POST /api/v1/chat/owner`
 
-Chatbot owner di dashboard admin. **Express menghitung angka dari PostgreSQL**, lalu Gemini hanya merangkai penjelasannya. Gemini tidak pernah mengarang angka.
+Chatbot owner di dashboard admin. **Express menghitung angka dari PostgreSQL setiap kali owner bertanya** (real-time), lalu mengirimnya di `sales_context`. Gemini hanya merangkai penjelasan dan tidak pernah menghitung atau mengarang angka. Layanan Gen AI tidak punya akses ke database.
+
+```
+Owner bertanya di dashboard → Express query PostgreSQL saat itu juga → POST /api/v1/chat/owner
+{question, sales_context} → Gemini menjelaskan angka → jawaban ke dashboard
+```
 
 Request:
 ```json
 {
   "question": "Bagaimana omzet bulan ini dibanding bulan lalu?",
   "sales_context": {
-    "periode": "2026-11",
-    "total_omzet": 48250000,
-    "jumlah_pesanan": 37,
-    "produk_terlaris": [ { "item": "Baju Seragam Drumband", "jumlah": 120, "omzet": 23400000 } ],
-    "status_pesanan": { "menunggu_dp": 4, "dalam_produksi": 9, "siap_kirim": 2, "selesai": 22 },
-    "periode_sebelumnya": { "periode": "2026-10", "total_omzet": 39100000, "jumlah_pesanan": 30 }
+    "dihitung_pada": "2026-12-07T14:00:00+07:00",
+    "hari_ini":   { "tanggal": "2026-12-07", "total_omzet": 1850000, "jumlah_pesanan": 2 },
+    "bulan_ini":  { "periode": "2026-12", "total_omzet": 12400000, "jumlah_pesanan": 9, "berjalan": true },
+    "bulan_lalu": { "periode": "2026-11", "total_omzet": 48250000, "jumlah_pesanan": 37 },
+    "produk_terlaris_bulan_ini": [
+      { "item": "Seragam Drumband", "jumlah": 60, "omzet": 11340000 },
+      { "item": "Topi Drumband", "jumlah": 10, "omzet": 480000 }
+    ],
+    "status_pesanan_aktif": { "menunggu_dp": 4, "dalam_produksi": 9, "siap_kirim": 2 },
+    "selesai_bulan_ini": 5,
+    "pembayaran": { "sisa_pelunasan": 15600000, "pesanan_belum_lunas": 6 },
+    "omzet_per_wilayah_bulan_ini": [
+      { "wilayah": "D.I. Yogyakarta", "total_omzet": 4200000, "jumlah_pesanan": 3 },
+      { "wilayah": "Jawa Non-DIY", "total_omzet": 8200000, "jumlah_pesanan": 6 }
+    ]
   }
 }
 ```
 Response 200:
 ```json
-{ "answer": "Omzet November 2026 sebesar Rp 48.250.000 dari 37 pesanan, naik Rp 9.150.000 dibanding Oktober (Rp 39.100.000) ..." }
+{ "answer": "Per 7 Desember 2026 pukul 14.00, omzet Desember sementara Rp 12.400.000 dari 9 pesanan. Bulan lalu (November) omzet Rp 48.250.000 dari 37 pesanan; karena Desember masih berjalan, angka ini belum bisa dibandingkan langsung ..." }
 ```
 
-Isi `sales_context` bebas (JSON object), tetapi **disarankan** memakai field di atas. Usulan endpoint Express yang menyiapkannya: `GET /api/v1/reports/summary?period=YYYY-MM`.
+### Isi `sales_context` yang disarankan
+
+Express **selalu mengirim paket yang sama** setiap kali owner bertanya, apa pun pertanyaannya. Backend tidak perlu memahami pertanyaan; Gemini yang memilih angka yang relevan. Field bersifat opsional (kirim yang sudah tersedia), tetapi `sales_context` tidak boleh kosong.
+
+| Field | Isi | Contoh pertanyaan yang terjawab |
+|---|---|---|
+| `dihitung_pada` | Waktu query dijalankan (ISO 8601, WIB) | semua jawaban menyebut "per tanggal/jam ..." |
+| `hari_ini` | Omzet & jumlah pesanan hari ini | "hari ini ada pesanan?" |
+| `bulan_ini` | Omzet & jumlah pesanan bulan berjalan, `berjalan: true` | "omzet bulan ini berapa?" |
+| `bulan_lalu` | Omzet & jumlah pesanan bulan sebelumnya (penuh) | "naik atau turun dari bulan lalu?" |
+| `produk_terlaris_bulan_ini` | Top 5 produk berdasarkan jumlah unit | "produk apa yang paling laku?" |
+| `status_pesanan_aktif` | Jumlah pesanan per status **saat ini** (belum selesai) | "berapa yang belum DP?" |
+| `selesai_bulan_ini` | Jumlah pesanan berstatus selesai pada bulan ini | "berapa pesanan yang sudah selesai?" |
+| `pembayaran` | Total sisa pelunasan & jumlah pesanan belum lunas | "masih ada tagihan berapa?" |
+| `omzet_per_wilayah_bulan_ini` | Omzet per wilayah (7 wilayah seperti data DS) | "pelanggan luar Jogja banyak?" |
+
+**Definisi yang perlu disamakan dengan dashboard DS:** omzet = jumlah `total_harga` pesanan berdasarkan **tanggal pesanan**, tidak termasuk pesanan yang dibatalkan. Nominal dalam Rupiah (integer, tanpa titik).
+
+Pertanyaan di luar paket (misalnya "omzet tahun 2023?") dijawab jujur bahwa data belum tersedia di ringkasan, lalu owner diarahkan ke menu laporan.
+
+### Data yang perlu disiapkan backend
+
+Cara mengambil data dari database diserahkan ke tim backend. Yang dibutuhkan chatbot hanyalah hasil hitungannya, dengan aturan berikut. Semua tanggal memakai zona waktu **WIB** dan semua perhitungan omzet **tidak menyertakan pesanan yang dibatalkan**.
+
+| Field | Yang perlu dihitung |
+|---|---|
+| `dihitung_pada` | Tanggal dan jam saat data diambil. |
+| `hari_ini` | Total nilai pesanan dan jumlah pesanan yang **tanggal pesanannya hari ini**. |
+| `bulan_ini` | Total nilai pesanan dan jumlah pesanan sejak **tanggal 1 bulan ini sampai sekarang**. Sertakan `berjalan: true` karena bulan belum selesai. |
+| `bulan_lalu` | Total nilai pesanan dan jumlah pesanan selama **satu bulan penuh sebelumnya** (tanggal 1 sampai akhir bulan). |
+| `produk_terlaris_bulan_ini` | Lima produk dengan **jumlah unit terbanyak** pada pesanan bulan ini, masing-masing dengan jumlah unit dan total nilainya. |
+| `status_pesanan_aktif` | Jumlah pesanan yang **saat ini** berstatus menunggu DP, dalam produksi, dan siap kirim (tidak dibatasi bulan). |
+| `selesai_bulan_ini` | Jumlah pesanan yang **berstatus selesai** pada bulan ini. |
+| `pembayaran` | Untuk pesanan yang belum lunas: **total sisa tagihan** (nilai pesanan dikurangi pembayaran yang sudah masuk, termasuk DP) dan **jumlah pesanannya**. |
+| `omzet_per_wilayah_bulan_ini` | Total nilai dan jumlah pesanan bulan ini **per wilayah**, memakai 7 wilayah yang sama dengan data DS (D.I. Yogyakarta, Jawa Non-DIY, Sumatera, Kalimantan, Sulawesi, Bali & Nusa Tenggara, Maluku & Papua). |
+
+Catatan:
+- Nominal dikirim sebagai angka bulat Rupiah tanpa titik, misalnya `12400000`.
+- Jika suatu data belum bisa dihitung (misalnya tabel pembayaran belum ada), field tersebut boleh tidak dikirim. Chatbot akan menjawab bahwa data itu belum tersedia.
+- Data diambil **ulang setiap kali owner bertanya**, sehingga jawaban chatbot selalu mengikuti kondisi terbaru.
+
+Usulan endpoint Express internal yang menyusun paket ini: `GET /api/v1/reports/summary`. Endpoint yang sama bisa dipakai untuk kartu ringkasan di dashboard, sehingga angka chatbot dan angka dashboard selalu sama.

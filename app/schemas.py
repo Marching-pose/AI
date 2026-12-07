@@ -59,12 +59,21 @@ class OwnerChatRequest(BaseModel):
         ...,
         description="Ringkasan data penjualan yang DIHITUNG backend dari PostgreSQL.",
         examples=[{
-            "periode": "2026-11",
-            "total_omzet": 48250000,
-            "jumlah_pesanan": 37,
-            "produk_terlaris": [{"item": "Baju Seragam Drumband", "jumlah": 120, "omzet": 23400000}],
-            "status_pesanan": {"menunggu_dp": 4, "dalam_produksi": 9, "siap_kirim": 2, "selesai": 22},
-            "periode_sebelumnya": {"periode": "2026-10", "total_omzet": 39100000, "jumlah_pesanan": 30},
+            "dihitung_pada": "2026-12-07T14:00:00+07:00",
+            "hari_ini": {"tanggal": "2026-12-07", "total_omzet": 1850000, "jumlah_pesanan": 2},
+            "bulan_ini": {"periode": "2026-12", "total_omzet": 12400000, "jumlah_pesanan": 9, "berjalan": True},
+            "bulan_lalu": {"periode": "2026-11", "total_omzet": 48250000, "jumlah_pesanan": 37},
+            "produk_terlaris_bulan_ini": [
+                {"item": "Seragam Drumband", "jumlah": 60, "omzet": 11340000},
+                {"item": "Topi Drumband", "jumlah": 10, "omzet": 480000},
+            ],
+            "status_pesanan_aktif": {"menunggu_dp": 4, "dalam_produksi": 9, "siap_kirim": 2},
+            "selesai_bulan_ini": 5,
+            "pembayaran": {"sisa_pelunasan": 15600000, "pesanan_belum_lunas": 6},
+            "omzet_per_wilayah_bulan_ini": [
+                {"wilayah": "D.I. Yogyakarta", "total_omzet": 4200000, "jumlah_pesanan": 3},
+                {"wilayah": "Jawa Non-DIY", "total_omzet": 8200000, "jumlah_pesanan": 6},
+            ],
         }],
     )
     _v = field_validator("question")(_clean)
