@@ -7,7 +7,7 @@
  Express (Backend) ── PostgreSQL (pesanan, transaksi, chat_logs)
       │  HTTP + header X-API-Key        (API key Gemini tidak pernah ada di frontend)
       ▼
- ┌──────────────────── FastAPI Gen AI Service (folder genAI/) ────────────────────┐
+ ┌──────────────────── FastAPI Gen AI Service (repo Marching-pose/AI) ────────────┐
  │ 1. Validasi input (Pydantic)            app/schemas.py                          │
  │ 2. Preprocessing                        app/services/preprocess.py              │
  │ 3. Intent classifier (MAIN QUEST)       app/services/classifier.py              │

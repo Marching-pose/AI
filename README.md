@@ -129,7 +129,7 @@ Satu kali uji pada 12 pertanyaan; jawaban Gemini dapat sedikit berbeda antar-run
 ## 7. Menjalankan
 
 ```bash
-cd genAI
+git clone https://github.com/Marching-pose/AI.git && cd AI
 py -3.12 -m venv .venv && .venv\Scripts\activate      # Python 3.11/3.12 (bukan 3.14)
 pip install -r requirements-dev.txt
 copy .env.example .env                                  # isi GEMINI_API_KEY, OWNER_WA_NUMBER, SERVICE_API_KEY

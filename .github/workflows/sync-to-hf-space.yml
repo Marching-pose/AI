@@ -1,0 +1,49 @@
+# Sinkron otomatis repo GitHub (Marching-pose/AI) -> Hugging Face Space.
+# Setiap push ke main, file yang dibutuhkan Space dirakit lalu diunggah.
+# Butuh secret repo: HF_TOKEN (token HF dengan akses write ke Space).
+name: Sync to Hugging Face Space
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  SPACE_ID: halimahemma01/marching-pose-ai
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rakit folder Space
+        run: |
+          mkdir -p space/data
+          cp deploy/app.py space/app.py
+          cp deploy/space_README.md space/README.md
+          cp deploy/requirements-space.txt space/requirements.txt
+          cp -r app models space/
+          cp -r data/processed space/data/processed
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Unggah ke Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          pip install -q huggingface_hub
+          python - <<'EOF'
+          import os
+          from huggingface_hub import HfApi
+          HfApi(token=os.environ["HF_TOKEN"]).upload_folder(
+              repo_id=os.environ["SPACE_ID"],
+              repo_type="space",
+              folder_path="space",
+              commit_message=f"Sync dari GitHub {os.environ['GITHUB_SHA'][:7]}",
+              # hapus file lama di folder ini agar sama persis dengan GitHub
+              delete_patterns=["app/**", "models/**", "data/processed/**"],
+          )
+          EOF

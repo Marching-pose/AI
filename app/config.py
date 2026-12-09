@@ -7,7 +7,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-BASE_DIR = Path(__file__).resolve().parent.parent  # folder genAI/
+BASE_DIR = Path(__file__).resolve().parent.parent  # root repo
 load_dotenv(BASE_DIR / ".env")
 
 INTENTS = ["tanya_produk", "pemesanan", "keluhan", "lainnya"]

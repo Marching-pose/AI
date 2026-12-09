@@ -14,7 +14,7 @@ Output:
 Catatan: harga diambil dari katalog resmi, BUKAN dari main_data.csv tim DS, karena
 5.000 dari 5.149 baris main_data.csv adalah data simulasi.
 
-Pemakaian (dari folder genAI/): python scripts/build_knowledge_base.py
+Pemakaian (dari root repo): python scripts/build_knowledge_base.py
 """
 from __future__ import annotations
 

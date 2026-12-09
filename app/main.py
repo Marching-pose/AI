@@ -1,6 +1,6 @@
 """Entry point layanan Gen AI Marching Pose.
 
-Jalankan lokal :  uvicorn app.main:app --reload --port 8000   (dari folder genAI/)
+Jalankan lokal :  uvicorn app.main:app --reload --port 8000   (dari root repo)
 Dokumentasi    :  http://localhost:8000/docs  (Swagger / OpenAPI)
 """
 from __future__ import annotations

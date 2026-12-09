@@ -12,7 +12,7 @@ Alur:
  8. Evaluasi akhir: test set + holdout manual (data/eval/intent_holdout_manual.csv)
  9. Simpan models/intent_clf.joblib, models/metrics.json, docs/model_comparison.md
 
-Pemakaian (dari folder genAI/): python scripts/train_intent.py
+Pemakaian (dari root repo): python scripts/train_intent.py
 """
 from __future__ import annotations
 
