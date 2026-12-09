@@ -40,7 +40,12 @@ class GeminiClient:
 
         self._types = types
         self._client = genai.Client(
-            api_key=api_key, http_options=types.HttpOptions(timeout=int(timeout_s * 1000))
+            api_key=api_key,
+            # 1 percobaan saja (tanpa retry) agar total waktu tetap <= timeout_s,
+            # di bawah batas 20 detik backend Express
+            http_options=types.HttpOptions(
+                timeout=int(timeout_s * 1000), retry_options=types.HttpRetryOptions(attempts=1)
+            ),
         )
 
     @property

@@ -133,3 +133,32 @@ def test_complaint_uses_ds_faq_answer_and_whatsapp(client):
     body = r.json()
     assert body["handoff"] is True and "foto/video" in body["answer"]
     assert body["whatsapp_url"].startswith("https://wa.me/62") and fake.calls == []
+
+
+def test_404_and_405_use_error_format(client):
+    # backend Express hanya membaca {"error": {"code", "message"}}, bukan {"detail": ...}
+    r = client.get("/api/v1/tidak-ada", headers=HEADERS)
+    assert r.status_code == 404
+    assert r.json()["error"]["code"] == "NOT_FOUND"
+    assert "detail" not in r.json()
+    r = client.get("/api/v1/predict-intent", headers=HEADERS)
+    assert r.status_code == 405
+    assert r.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
+
+
+def test_missing_field_uses_error_format(client):
+    r = client.post("/api/v1/chat/customer", json={}, headers=HEADERS)
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "INVALID_INPUT"
+    assert "detail" not in r.json()
+
+
+def test_gemini_client_timeout_below_backend_limit():
+    # Express memutus di detik ke-20; Gemini harus selesai (atau timeout) lebih dulu, tanpa retry
+    from app.config import settings
+    from app.services.llm import GeminiClient
+
+    assert settings.llm_timeout_seconds < 20
+    opts = GeminiClient("dummy-key", "m", 15, 0.3)._client._api_client._http_options
+    assert opts.timeout == 15000
+    assert opts.retry_options.attempts == 1

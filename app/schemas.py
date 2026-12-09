@@ -44,7 +44,7 @@ class Source(BaseModel):
 class CustomerChatResponse(BaseModel):
     answer: str
     intent: IntentLabel
-    confidence: float
+    confidence: float = Field(..., ge=0, le=1)
     route: Literal["rag", "handoff", "greeting", "refusal"]
     handoff: bool = Field(..., description="True = tampilkan tombol hubungi owner (mis. keluhan).")
     fallback: bool = Field(..., description="True = Gemini gagal, jawaban diambil langsung dari knowledge base.")

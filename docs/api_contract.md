@@ -8,8 +8,9 @@ Swagger interaktif: `GET {BASE_URL}/docs` · OpenAPI JSON: `GET {BASE_URL}/opena
 - Hanya **backend Express** yang memanggil layanan ini. Frontend tidak memanggil layanan Gen AI langsung, agar API key dan URL tetap aman di server.
 - Setiap request ke `/api/v1/*` wajib membawa header `X-API-Key: <SERVICE_API_KEY>`.
 - Body dan response memakai JSON UTF-8. Panjang teks maksimal 500 karakter.
-- Timeout yang disarankan di sisi Express adalah **20 detik**. Jika layanan tidak merespons, tampilkan pesan umum dan tombol WhatsApp owner.
-- Express menyimpan setiap request dan response chat ke tabel `chat_logs` (riwayat inferensi, Side Quest Full-Stack).
+- Timeout di sisi Express adalah **20 detik**. Timeout Gemini di layanan ini **15 detik** (`LLM_TIMEOUT_SECONDS`, tanpa retry), sehingga `LLM_TIMEOUT` atau jawaban fallback selalu terkirim sebelum Express memutus request.
+- Express menyimpan setiap chat, **dari pelanggan maupun owner**, ke tabel **`chatbot_logs`** beserta intent, confidence, route, handoff, fallback, kode error, dan latensi (riwayat inferensi, Side Quest Full-Stack).
+- `OWNER_WA_NUMBER` di layanan Gen AI diisi dengan nomor yang sama seperti di backend, supaya link WhatsApp selalu konsisten.
 
 ### Format error (semua endpoint)
 
@@ -17,13 +18,16 @@ Swagger interaktif: `GET {BASE_URL}/docs` · OpenAPI JSON: `GET {BASE_URL}/opena
 { "error": { "code": "INVALID_INPUT", "message": "message: Teks tidak boleh kosong." } }
 ```
 
+Semua error memakai bentuk ini, **termasuk** error validasi FastAPI dan 404/405. Layanan ini tidak pernah mengembalikan bentuk bawaan `{"detail": [...]}`.
+
 | HTTP | code | Kapan terjadi | Saran tampilan di frontend |
 |---|---|---|---|
 | 401 | `UNAUTHORIZED` | `X-API-Key` salah atau tidak ada | (bug konfigurasi, jangan ditampilkan ke user) |
 | 422 | `INVALID_INPUT` | teks kosong, lebih dari 500 karakter, atau field wajib hilang | "Pesan tidak boleh kosong / terlalu panjang." |
 | 429 | `LLM_QUOTA_EXCEEDED` | kuota Gemini habis (hanya `/chat/owner`) | "Asisten sedang sibuk, coba lagi beberapa menit." |
 | 503 | `LLM_UNAVAILABLE` / `MODEL_NOT_LOADED` | Gemini atau model tidak tersedia | "Asisten AI sedang tidak tersedia." |
-| 504 | `LLM_TIMEOUT` | Gemini terlalu lama merespons (hanya `/chat/owner`) | "Asisten lambat merespons, coba lagi." |
+| 504 | `LLM_TIMEOUT` | Gemini terlalu lama merespons, lebih dari 15 detik (hanya `/chat/owner`) | "Asisten lambat merespons, coba lagi." |
+| 404 / 405 | `NOT_FOUND` / `METHOD_NOT_ALLOWED` | path atau method salah | (bug integrasi, jangan ditampilkan ke user) |
 | 500 | `INTERNAL_ERROR` | error tak terduga | pesan umum |
 
 > `/chat/customer` **tidak** mengembalikan 429/503/504 saat Gemini gagal. Endpoint ini tetap merespons 200 dengan `fallback: true` dan jawaban diambil dari knowledge base, supaya chat pelanggan tidak pernah "mati".
@@ -79,11 +83,32 @@ Response 200:
 
 | Field | Arti untuk frontend |
 |---|---|
+| `intent` | salah satu dari 4 intent. **Bisa `null`** jika jawaban berasal dari fallback backend (lihat di bawah) |
+| `confidence` | angka 0–1 dari model intent (disimpan ke `chatbot_logs` untuk evaluasi). **Bisa `null`** pada fallback backend |
 | `route` | `rag` (jawaban dari knowledge base, termasuk info toko seperti jam buka/alamat), `handoff` (keluhan: jawaban dari FAQ keluhan + diteruskan ke owner, tanpa LLM), `greeting`, `refusal` (di luar konteks) |
 | `handoff` | `true` → tampilkan tombol **"Hubungi Owner via WhatsApp"** dengan `whatsapp_url` secara menonjol |
 | `fallback` | `true` → Gemini gagal; tampilkan jawaban seperti biasa (sudah berisi arahan ke owner) |
 | `whatsapp_url` | link WhatsApp berisi pesan yang sudah terisi; `null` jika `OWNER_WA_NUMBER` belum diisi |
 | `sources` | opsional ditampilkan. Nilai `source`: `katalog`, `faq`, `keluhan`, `profil`, `pemesanan`, `pembayaran` |
+
+#### Fallback dari backend (layanan AI tidak bisa dihubungi)
+
+Jika layanan Gen AI mati, lambat (lebih dari 20 detik), atau error, **Express sendiri** yang menjawab `/chat/customer` ke frontend dengan status **200**:
+
+```json
+{
+  "answer": "Mohon maaf Kak, asisten sedang tidak tersedia. Silakan hubungi owner melalui WhatsApp.",
+  "intent": null,
+  "confidence": null,
+  "route": "handoff",
+  "handoff": true,
+  "fallback": true,
+  "whatsapp_url": "https://wa.me/62...",
+  "sources": []
+}
+```
+
+Frontend harus siap menerima `intent` dan `confidence` bernilai `null`. Respons dari layanan Gen AI sendiri selalu berisi intent dan confidence (tidak pernah `null`).
 
 ## `POST /api/v1/chat/owner`
 
@@ -138,7 +163,14 @@ Express **selalu mengirim paket yang sama** setiap kali owner bertanya, apa pun 
 | `pembayaran` | Total sisa pelunasan & jumlah pesanan belum lunas | "masih ada tagihan berapa?" |
 | `omzet_per_wilayah_bulan_ini` | Omzet per wilayah (7 wilayah seperti data DS) | "pelanggan luar Jogja banyak?" |
 
-**Definisi yang perlu disamakan dengan dashboard DS:** omzet = jumlah `total_harga` pesanan berdasarkan **tanggal pesanan**, tidak termasuk pesanan yang dibatalkan. Nominal dalam Rupiah (integer, tanpa titik).
+**Definisi yang perlu disamakan dengan dashboard DS:**
+- **Omzet** = jumlah **harga final** pesanan. Jika harga final belum disepakati, dipakai **harga estimasi**. Bukan `total_harga`.
+- Acuannya **tanggal pesanan (WIB)**. Pesanan yang **dibatalkan tidak dihitung**.
+- `pembayaran.sisa_pelunasan` memakai definisi nilai pesanan yang sama: (harga final, atau estimasi jika belum ada) dikurangi pembayaran yang sudah masuk, termasuk DP.
+- `selesai_bulan_ini` dihitung dari **waktu pesanan benar-benar selesai**, bukan dari perkiraan tanggal selesai.
+- Nominal dalam Rupiah (integer, tanpa titik).
+
+**Data kosong:** Express selalu mengirim ketujuh wilayah di `omzet_per_wilayah_bulan_ini` (yang kosong bernilai `0`), ditambah item `"Belum diketahui"` jika ada pesanan yang wilayahnya belum diisi. `produk_terlaris_bulan_ini` bisa berupa `[]`, dan omzet bisa `0`. Chatbot menjawab "belum ada pesanan" untuk nilai 0 atau `[]`, dan tidak mengarang angka.
 
 Pertanyaan di luar paket (misalnya "omzet tahun 2023?") dijawab jujur bahwa data belum tersedia di ringkasan, lalu owner diarahkan ke menu laporan.
 
@@ -150,13 +182,13 @@ Cara mengambil data dari database diserahkan ke tim backend. Yang dibutuhkan cha
 |---|---|
 | `dihitung_pada` | Tanggal dan jam saat data diambil. |
 | `hari_ini` | Total nilai pesanan dan jumlah pesanan yang **tanggal pesanannya hari ini**. |
-| `bulan_ini` | Total nilai pesanan dan jumlah pesanan sejak **tanggal 1 bulan ini sampai sekarang**. Sertakan `berjalan: true` karena bulan belum selesai. |
+| `bulan_ini` | Total nilai pesanan (definisi omzet di atas) dan jumlah pesanan sejak **tanggal 1 bulan ini sampai sekarang**. Sertakan `berjalan: true` karena bulan belum selesai. |
 | `bulan_lalu` | Total nilai pesanan dan jumlah pesanan selama **satu bulan penuh sebelumnya** (tanggal 1 sampai akhir bulan). |
 | `produk_terlaris_bulan_ini` | Lima produk dengan **jumlah unit terbanyak** pada pesanan bulan ini, masing-masing dengan jumlah unit dan total nilainya. |
 | `status_pesanan_aktif` | Jumlah pesanan yang **saat ini** berstatus menunggu DP, dalam produksi, dan siap kirim (tidak dibatasi bulan). |
-| `selesai_bulan_ini` | Jumlah pesanan yang **berstatus selesai** pada bulan ini. |
-| `pembayaran` | Untuk pesanan yang belum lunas: **total sisa tagihan** (nilai pesanan dikurangi pembayaran yang sudah masuk, termasuk DP) dan **jumlah pesanannya**. |
-| `omzet_per_wilayah_bulan_ini` | Total nilai dan jumlah pesanan bulan ini **per wilayah**, memakai 7 wilayah yang sama dengan data DS (D.I. Yogyakarta, Jawa Non-DIY, Sumatera, Kalimantan, Sulawesi, Bali & Nusa Tenggara, Maluku & Papua). |
+| `selesai_bulan_ini` | Jumlah pesanan yang **benar-benar selesai** (berdasarkan waktu selesai) pada bulan ini. |
+| `pembayaran` | Untuk pesanan yang belum lunas: **total sisa tagihan** (harga final atau estimasi, dikurangi pembayaran yang sudah masuk, termasuk DP) dan **jumlah pesanannya**. |
+| `omzet_per_wilayah_bulan_ini` | Total nilai dan jumlah pesanan bulan ini **per wilayah**, memakai 7 wilayah yang sama dengan data DS (D.I. Yogyakarta, Jawa Non-DIY, Sumatera, Kalimantan, Sulawesi, Bali & Nusa Tenggara, Maluku & Papua). Ketujuhnya selalu dikirim (0 jika kosong), ditambah `"Belum diketahui"` jika ada pesanan tanpa wilayah. |
 
 Catatan:
 - Nominal dikirim sebagai angka bulat Rupiah tanpa titik, misalnya `12400000`.

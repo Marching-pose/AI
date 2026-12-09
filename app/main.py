@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import settings
 from app.deps import ServiceError
@@ -71,6 +72,17 @@ async def validation_error_handler(_: Request, exc: RequestValidationError):
     field = ".".join(str(p) for p in first.get("loc", []) if p != "body")
     msg = first.get("msg", "Input tidak valid.").removeprefix("Value error, ")
     return _error(422, "INVALID_INPUT", f"{field}: {msg}" if field else msg)
+
+
+_HTTP_CODES = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error_handler(_: Request, exc: StarletteHTTPException):
+    # 404/405/dll. bawaan FastAPI berbentuk {"detail": ...}; samakan dengan format error kontrak
+    code = _HTTP_CODES.get(exc.status_code, "HTTP_ERROR")
+    message = exc.detail if isinstance(exc.detail, str) else "Permintaan tidak dapat diproses."
+    return _error(exc.status_code, code, message)
 
 
 @app.exception_handler(Exception)
