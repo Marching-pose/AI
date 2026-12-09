@@ -1,6 +1,6 @@
 # Sinkron otomatis repo GitHub (Marching-pose/AI) -> Hugging Face Space.
 # Setiap push ke main, file yang dibutuhkan Space dirakit lalu diunggah.
-# Butuh secret repo: HF_TOKEN (token HF dengan akses write ke Space).
+# Butuh secret repo: SYNC_HUGGING_MARCHINGPOSE (token HF dengan akses write ke Space).
 name: Sync to Hugging Face Space
 
 on:
@@ -32,8 +32,12 @@ jobs:
 
       - name: Unggah ke Space
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKEN: ${{ secrets.SYNC_HUGGING_MARCHINGPOSE }}
         run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Secret SYNC_HUGGING_MARCHINGPOSE kosong/tidak ditemukan. Tambahkan di Settings > Secrets and variables > Actions > Repository secrets."
+            exit 1
+          fi
           pip install -q huggingface_hub
           python - <<'EOF'
           import os
