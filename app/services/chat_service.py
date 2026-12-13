@@ -26,6 +26,7 @@ from app.services.classifier import IntentClassifier
 from app.services.llm import GeminiClient, LLMError
 from app.services.preprocess import normalize_text
 from app.services.retriever import RetrievedChunk, TfidfRetriever, load_chunks
+from app.services.sales_history import strip_misplaced_timestamp
 
 log = logging.getLogger(__name__)
 
@@ -192,7 +193,10 @@ class ChatService:
                 f"{json.dumps(hist, ensure_ascii=False, separators=(',', ':'))}\n\n"
             )
         user_turn += f"PERTANYAAN OWNER: {question}"
-        return self.llm.generate(self.owner_prompt, [{"role": "user", "text": user_turn}], max_tokens=700)
+        answer = self.llm.generate(self.owner_prompt, [{"role": "user", "text": user_turn}], max_tokens=700)
+        if self.history:
+            answer = strip_misplaced_timestamp(answer, question, sales_context)
+        return answer
 
 
 def _fallback_text(chunk: RetrievedChunk) -> str:

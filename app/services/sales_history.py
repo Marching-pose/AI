@@ -109,6 +109,40 @@ def extract_periods(question: str, today: date) -> tuple[list[str], list[str]]:
     return dedup(months)[:MAX_MONTHS], dedup(years)
 
 
+RE_PER_PREFIX = re.compile(
+    r"^\s*Per\s+(?:tanggal\s+)?\d{1,2}\s+[A-Za-z]+\s+20\d\d(?:\s*(?:pukul|jam)\s*\d{1,2}[.:]\d{2}(?:\s*WIB)?)?\s*,\s*"
+)
+
+
+def _sales_context_periods(sales_context: dict | None) -> set[str]:
+    """Periode 'YYYY-MM' yang angkanya ada di sales_context dari backend."""
+    periods = set()
+    for key in ("hari_ini", "bulan_ini", "bulan_lalu"):
+        v = (sales_context or {}).get(key)
+        if isinstance(v, dict):
+            p = str(v.get("periode") or v.get("tanggal") or "")[:7]
+            if re.fullmatch(r"20\d\d-\d\d", p):
+                periods.add(p)
+    return periods
+
+
+def strip_misplaced_timestamp(answer: str, question: str, sales_context: dict | None) -> str:
+    """Hapus awalan "Per <dihitung_pada>, " jika semua periode yang ditanyakan berasal dari data
+    historis DS. dihitung_pada adalah waktu backend menghitung sales_context, jadi menyebutnya
+    untuk angka historis menyesatkan. Pertanyaan tanpa periode spesifik tidak diubah."""
+    months, years = extract_periods(question, _today(sales_context))
+    if not months and not years:
+        return answer
+    current = _sales_context_periods(sales_context)
+    touches_current = any(m in current for m in months) or any(p.startswith(y) for y in years for p in current)
+    if touches_current:
+        return answer
+    stripped = RE_PER_PREFIX.sub("", answer, count=1)
+    if stripped != answer and stripped:
+        stripped = stripped[0].upper() + stripped[1:]
+    return stripped
+
+
 class SalesHistory:
     def __init__(self, path: Path):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -127,6 +161,11 @@ class SalesHistory:
         months, years = extract_periods(question, _today(sales_context))
         q = normalize_text(question)
         wants_sim = any(w in q for w in ("simulasi", "gabungan", "sintetis", "semua data"))
+        # bulan yang angkanya sudah ada di sales_context (database backend) tidak diambil dari data DS,
+        # kecuali owner meminta data simulasi/gabungan secara eksplisit
+        if not wants_sim:
+            current = _sales_context_periods(sales_context)
+            months = [m for m in months if m not in current]
         fields = wanted_fields(q)
         # rincian produk/wilayah hanya ada di rekap bulanan; untuk rekap per tahun cukup angka total
         total_fields = tuple(f for f in fields if f in ("total_omzet", "jumlah_pesanan", "jumlah_unit"))

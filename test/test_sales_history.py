@@ -104,3 +104,36 @@ def test_owner_prompt_includes_requested_history(client):
         assert '"2026-07":{"asli":{"total_omzet":4052000' in prompt
     finally:
         svc.llm = old
+
+
+CTX = {"dihitung_pada": "2026-12-13T20:33:00+07:00",
+       "bulan_ini": {"periode": "2026-12", "total_omzet": 2500000, "jumlah_pesanan": 2, "berjalan": True},
+       "bulan_lalu": {"periode": "2026-11", "total_omzet": 0, "jumlah_pesanan": 0}}
+
+
+@pytest.mark.parametrize("answer, question, expected", [
+    # angka historis: awalan waktu backend dihapus
+    ("Per 13 Desember 2026 pukul 20.33, berdasarkan data transaksi asli, omzet Juli 2026 Rp 4.052.000.",
+     "coba pada bulan juli 2026", "Berdasarkan data transaksi asli, omzet Juli 2026 Rp 4.052.000."),
+    ("Per 13 Desember 2026, omzet tahun 2022 Rp 52.690.000.", "omzet tahun 2022",
+     "Omzet tahun 2022 Rp 52.690.000."),
+    # periode ada di sales_context: tetap
+    ("Per 13 Desember 2026 pukul 20.33, omzet November 2026 Rp 0.", "omzet november 2026",
+     "Per 13 Desember 2026 pukul 20.33, omzet November 2026 Rp 0."),
+    ("Per 13 Desember 2026 pukul 20.33, omzet 2026 ...", "omzet tahun 2026", "Per 13 Desember 2026 pukul 20.33, omzet 2026 ..."),
+    # tanpa periode spesifik ("bulan ini"): tetap
+    ("Per 13 Desember 2026 pukul 20.33, omzet bulan ini Rp 2.500.000.", "omzet bulan ini berapa?",
+     "Per 13 Desember 2026 pukul 20.33, omzet bulan ini Rp 2.500.000."),
+])
+def test_strip_misplaced_timestamp(answer, question, expected):
+    from app.services.sales_history import strip_misplaced_timestamp
+    assert strip_misplaced_timestamp(answer, question, CTX) == expected
+
+
+def test_backend_period_is_not_overridden_by_history(history):
+    # November 2026 = bulan_lalu di sales_context (0 pesanan) -> angka backend yang dipakai, bukan simulasi DS
+    ctx = history.context_for("omzet november 2026?", CTX)
+    assert "2026-11" not in ctx.get("rekap_bulan_ditanyakan", {})
+    # diminta simulasi secara eksplisit -> tetap boleh
+    ctx = history.context_for("omzet november 2026 data simulasi", CTX)
+    assert "2026-11" in ctx["rekap_bulan_ditanyakan"]
