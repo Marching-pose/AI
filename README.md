@@ -97,6 +97,7 @@ Stopword **tidak** dihapus, karena kata seperti "tidak", "belum", dan "kok" adal
   - Bawaan: hanya angka **data asli** yang dikirim ke Gemini.
   - Angka **simulasi** dan **gabungan** dikirim hanya jika owner memintanya (kata "simulasi", "gabungan", "semua data"), atau jika periode itu tidak punya data asli. Gemini wajib menyebut bahwa angka tersebut data simulasi tim DS, bukan pembukuan nyata.
   - Diuji dengan Gemini asli: "total pendapatan bulan juli 2026" → "Berdasarkan data transaksi asli, ... Rp 4.052.000 dengan 3 pesanan". "omzet september 2026" → menjelaskan data asli hanya sampai Juli 2026, lalu menampilkan angka simulasi berlabel.
+  - **Hanya angka yang relevan yang dikirim ke Gemini.** Omzet dan jumlah pesanan selalu dikirim. Jumlah unit, produk terlaris, dan wilayah hanya dikirim jika disebut di pertanyaan. Rekap tahunan hanya dikirim untuk pertanyaan tahun, tren, atau perbandingan. Sebelum dibatasi, Gemini sesekali salah membaca angka sampingan (36 unit dibaca 35; omzet simulasi 2022 Rp 52.690.000 dibaca Rp 52.607.000). Setelah dibatasi, kesalahan itu tidak muncul lagi pada uji ulang.
   - Total omzet asli di rekap (Rp 333.231.000, 149 transaksi) sama dengan README tim DS dan dicek di `test/test_sales_history.py`.
 
 ### Uji ≥10 pertanyaan di luar konteks

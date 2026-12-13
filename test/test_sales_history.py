@@ -51,8 +51,32 @@ def test_history_totals_match_ds_readme(history):
 def test_default_sends_only_real_data(history):
     ctx = history.context_for("total pendapatan bulan juli 2026", {"dihitung_pada": "2026-12-09T10:00:00+07:00"})
     assert set(ctx["rekap_bulan_ditanyakan"]["2026-07"]) == {"asli"}
-    assert all("simulasi" not in json.dumps(v) for v in ctx["rekap_tahunan"].values())
     assert set(ctx["rentang_data"]) == {"asli"}
+    # tahun yang punya data asli: bulan tanpa data asli tidak diisi simulasi
+    ctx = history.context_for("bandingkan omzet tahun 2025 dan 2026", None)
+    data = json.dumps({k: v for k, v in ctx.items() if k != "catatan"})
+    assert '"simulasi":' not in data and '"gabungan":' not in data
+    assert set(ctx["rekap_tahunan"]) == {"2025", "2026"}
+
+
+@pytest.mark.parametrize("question, extra", [
+    ("total pendapatan bulan juli 2026", set()),
+    ("berapa unit terjual juli 2026", {"jumlah_unit"}),
+    ("produk paling laku maret 2026", {"produk_terlaris"}),
+    ("omzet juli 2026 per wilayah", {"omzet_per_wilayah"}),
+])
+def test_only_relevant_fields_are_sent(history, question, extra):
+    # angka yang tidak ditanyakan tidak dikirim ke Gemini, agar tidak salah dibaca
+    month = next(iter(history.context_for(question, None)["rekap_bulan_ditanyakan"].values()))
+    assert set(month["asli"]) == {"total_omzet", "jumlah_pesanan"} | extra
+
+
+def test_yearly_recap_only_when_relevant(history):
+    assert "rekap_tahunan" not in history.context_for("total pendapatan bulan juli 2026", None)
+    assert "rekap_tahunan" in history.context_for("bagaimana tren penjualan?", None)
+    # tahun tanpa data asli -> simulasi berlabel, hanya tahun yang ditanyakan
+    ctx = history.context_for("omzet tahun 2022 berapa?", None)
+    assert set(ctx["rekap_tahunan"]) == {"2022"} and set(ctx["rekap_tahunan"]["2022"]) == {"simulasi"}
 
 
 def test_simulation_only_when_no_real_data_or_requested(history):

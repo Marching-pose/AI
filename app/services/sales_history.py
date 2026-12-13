@@ -29,10 +29,33 @@ RE_ISO_MONTH = re.compile(r"\b(20\d\d)[-/](0?[1-9]|1[0-2])\b|\b(0?[1-9]|1[0-2])[
 RE_YEAR = re.compile(r"\b(20\d\d)\b")
 MAX_MONTHS = 12
 
+# Field yang dikirim ke Gemini dipilih dari kata kunci pertanyaan. Makin sedikit angka di prompt,
+# makin kecil peluang Gemini salah membaca angka sampingan (mis. jumlah unit tertukar).
+BASE_FIELDS = ("total_omzet", "jumlah_pesanan")
+OPTIONAL_FIELDS = {
+    "jumlah_unit": ("unit", "pcs", "terjual", "jumlah barang", "berapa barang", "kuantitas"),
+    "produk_terlaris": ("produk", "laku", "laris", "terlaris", "item", "barang apa", "best seller"),
+    "omzet_per_wilayah": ("wilayah", "daerah", "kota", "provinsi", "pulau", "jogja", "yogyakarta", "diy",
+                          "jawa", "sumatera", "kalimantan", "sulawesi", "bali", "maluku", "papua", "luar"),
+}
+YEARLY_WORDS = ("tahun", "tahunan", "tren", "bandingkan", "dibanding", "perbandingan", "perkembangan",
+                "naik", "turun", "pertumbuhan", "sejak", "selama")
+
+
+def wanted_fields(q: str) -> tuple[str, ...]:
+    """q sudah dinormalisasi."""
+    extra = tuple(f for f, words in OPTIONAL_FIELDS.items() if any(re.search(rf"\b{w}", q) for w in words))
+    return BASE_FIELDS + extra
+
+
+def _trim(summary: dict, fields: tuple[str, ...]) -> dict:
+    return {k: v for k, v in summary.items() if k in fields}
+
 CATATAN = (
     "asli = transaksi nyata UMKM. simulasi = data sintetis tim Data Science, BUKAN pembukuan nyata. "
     "gabungan = asli + simulasi. Periode yang tidak tercantum di sini berarti tidak ada transaksi "
-    "pada sumber tersebut."
+    "pada sumber tersebut. Hanya field yang relevan dengan pertanyaan yang dikirim; jangan menyebut "
+    "angka lain yang tidak ada di sini."
 )
 
 
@@ -104,25 +127,40 @@ class SalesHistory:
         months, years = extract_periods(question, _today(sales_context))
         q = normalize_text(question)
         wants_sim = any(w in q for w in ("simulasi", "gabungan", "sintetis", "semua data"))
+        fields = wanted_fields(q)
+        # rincian produk/wilayah hanya ada di rekap bulanan; untuk rekap per tahun cukup angka total
+        total_fields = tuple(f for f in fields if f in ("total_omzet", "jumlah_pesanan", "jumlah_unit"))
 
-        def pick(entry: dict) -> dict:
-            if wants_sim or "asli" not in entry:
-                return entry if wants_sim else {k: v for k, v in entry.items() if k == "simulasi"}
-            return {"asli": entry["asli"]}
+        def pick(entry: dict, flds: tuple[str, ...]) -> dict:
+            if wants_sim:
+                chosen = entry
+            elif "asli" in entry:
+                chosen = {"asli": entry["asli"]}
+            else:
+                chosen = {k: v for k, v in entry.items() if k == "simulasi"}
+            return {src: _trim(v, flds) for src, v in chosen.items()}
 
         ctx: dict = {
             "catatan": CATATAN,
             "rentang_data": self.rentang if wants_sim else {"asli": self.rentang["asli"]},
-            # ringkas & kecil: selalu disertakan agar tren antar-tahun bisa dijawab
-            "rekap_tahunan": {y: e["asli"] for y, e in self.tahunan.items() if "asli" in e}
-            if not wants_sim else self.tahunan,
         }
+        # rekap tahunan hanya untuk pertanyaan tahun/tren/perbandingan, atau jika tidak ada periode spesifik
+        if years:
+            # hanya tahun yang ditanyakan (tahun tanpa data asli -> simulasi berlabel)
+            ctx["rekap_tahunan"] = {y: pick(self.tahunan.get(y, {}), total_fields) for y in years}
+        elif not months or any(w in q for w in YEARLY_WORDS):
+            # tren umum tanpa tahun spesifik: hanya tahun yang punya data asli, kecuali simulasi diminta
+            ctx["rekap_tahunan"] = {
+                y: pick(e, total_fields) for y, e in self.tahunan.items() if wants_sim or "asli" in e
+            }
         if months:
-            ctx["rekap_bulan_ditanyakan"] = {m: pick(self.bulanan.get(m, {})) for m in months}
+            ctx["rekap_bulan_ditanyakan"] = {m: pick(self.bulanan.get(m, {}), fields) for m in months}
         for y in years:
+            # tahun yang punya data asli -> rincian bulan asli saja (bulan kosong tidak diisi simulasi)
+            year_has_real = "asli" in self.tahunan.get(y, {})
             ctx.setdefault("rekap_bulanan_tahun_ditanyakan", {})[y] = {
-                p: {src: {k: v[k] for k in ("total_omzet", "jumlah_pesanan", "jumlah_unit")} for src, v in pick(e).items()}
-                for p, e in self.bulanan.items() if p.startswith(y)
+                p: pick(e, total_fields) for p, e in self.bulanan.items()
+                if p.startswith(y) and (wants_sim or not year_has_real or "asli" in e)
             }
         if not wants_sim:
             ctx["catatan"] += (
