@@ -17,7 +17,7 @@ Arsitektur: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Kontrak API: [docs/a
 1. Model klasifikasi intent (`tanya_produk`, `pemesanan`, `keluhan`, `lainnya`) mengarahkan pesan ke alur yang tepat.
 2. Pertanyaan produk, pemesanan, dan info toko dijawab chatbot RAG dari knowledge base yang berasal dari owner dan tim Data Science.
 3. Keluhan dijawab dengan jawaban baku dari FAQ keluhan lalu diteruskan ke owner (link WhatsApp). Pertanyaan di luar konteks ditolak dengan sopan.
-4. Chatbot owner menjelaskan ringkasan penjualan yang dihitung backend dari database.
+4. Chatbot owner menjelaskan ringkasan penjualan yang dihitung backend dari database, ditambah rekap historis dari dataset transaksi tim Data Science (data asli, simulasi, dan gabungan, selalu diberi label sumbernya).
 
 ## 2. Sumber data, model, dan library
 
@@ -28,7 +28,7 @@ Arsitektur: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Kontrak API: [docs/a
 | Profil, alur pemesanan, pembayaran | Dokumen teks website + FAQ tim DS + Project Plan (`data/raw/*.json`) | Alamat, jam buka, DP 50%, metode pembayaran, waktu produksi, pengiriman. Nomor WhatsApp owner masih `TODO`. |
 | Dataset intent sintetis | Dibuat tim Gen AI dengan template (`scripts/generate_intent_dataset.py`) | Menambah variasi kalimat. Label mengikuti aturan FAQ tim DS. Bukan percakapan nyata. |
 | Holdout manual | Ditulis manual oleh tim Gen AI (`data/eval/intent_holdout_manual.csv`) | 60 kalimat, ditulis terpisah dari template dan FAQ. |
-| Data transaksi | Tim Data Science (`main_data.csv`, opsional) | 149 baris Asli + 5.000 baris Simulasi. **Tidak dipakai** untuk harga karena mayoritas simulasi, dan tidak di-commit karena baris Asli memuat nama pelanggan. |
+| Data transaksi | Repo tim Data Science: `data_asli.csv` (149 transaksi nyata, 3 Jan 2025 – 11 Jul 2026) dan `data_simulasi.csv` (6.000 transaksi sintetis, 1 Jan 2015 – 29 Nov 2026) | Dipakai untuk **rekap historis chatbot owner** (`scripts/build_sales_history.py` → `data/processed/sales_history.json`, hanya angka agregat per bulan/tahun dan per sumber). File mentah **tidak di-commit** karena memuat nama, alamat, dan nomor HP pelanggan. Sesuai kebijakan data tim DS, data simulasi tidak boleh diklaim sebagai pembukuan nyata, sehingga chatbot selalu memberi label sumber. Tidak dipakai untuk harga katalog. |
 | Model embedding | [sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2) | Model pendukung siap pakai (diizinkan untuk Side Quest). |
 | LLM generatif | Gemini API (`gemini-3.5-flash-lite`, Google AI Studio) | Hanya untuk merangkai jawaban, **bukan** pengganti model intent. |
 | Library | scikit-learn, pandas, numpy, FastAPI, Pydantic, ChromaDB, sentence-transformers, google-genai | Versi di `requirements.txt`. |
@@ -93,6 +93,11 @@ Stopword **tidak** dihapus, karena kata seperti "tidak", "belum", dan "kok" adal
 - **Guardrail berlapis untuk pertanyaan di luar konteks:**
   1. Tidak ada dokumen yang cukup relevan → ditolak tanpa memanggil LLM.
   2. System prompt Gemini juga menolak topik di luar usaha.
+- **Chatbot owner dan data historis tim DS:** angka periode terkini (hari ini, bulan ini, bulan lalu) berasal dari `sales_context` yang dihitung backend. Untuk periode lain ("omzet Juli 2026", "tahun 2024"), layanan mengambil rekap dari `data/processed/sales_history.json`, yang dihitung dengan pandas oleh `scripts/build_sales_history.py` dari dataset transaksi tim DS. Hanya periode yang disebut owner yang dikirim ke Gemini.
+  - Bawaan: hanya angka **data asli** yang dikirim ke Gemini.
+  - Angka **simulasi** dan **gabungan** dikirim hanya jika owner memintanya (kata "simulasi", "gabungan", "semua data"), atau jika periode itu tidak punya data asli. Gemini wajib menyebut bahwa angka tersebut data simulasi tim DS, bukan pembukuan nyata.
+  - Diuji dengan Gemini asli: "total pendapatan bulan juli 2026" → "Berdasarkan data transaksi asli, ... Rp 4.052.000 dengan 3 pesanan". "omzet september 2026" → menjelaskan data asli hanya sampai Juli 2026, lalu menampilkan angka simulasi berlabel.
+  - Total omzet asli di rekap (Rp 333.231.000, 149 transaksi) sama dengan README tim DS dan dicek di `test/test_sales_history.py`.
 
 ### Uji ≥10 pertanyaan di luar konteks
 
@@ -135,6 +140,7 @@ pip install -r requirements-dev.txt
 copy .env.example .env                                  # isi GEMINI_API_KEY, OWNER_WA_NUMBER, SERVICE_API_KEY
 
 python scripts/build_knowledge_base.py                  # katalog + profil + FAQ DS -> knowledge base
+python scripts/build_sales_history.py --src <repo DS>/data/raw   # rekap historis chatbot owner
 python scripts/generate_intent_dataset.py               # dataset sintetis
 python scripts/train_intent.py                          # training + perbandingan model
 
@@ -148,11 +154,12 @@ Notebook ada di `notebooks/` (01 data & preprocessing, 02 training & perbandinga
 
 ```
 app/            FastAPI: main.py, schemas.py, routers/, services/, prompts/
-data/raw/       FAQ tim DS, katalog resmi, profil/kebijakan (+ main_data.csv opsional, tidak di-commit)
-data/processed/ catalog.json, kb_chunks.jsonl, intent_dataset.csv
+data/raw/       FAQ tim DS, katalog resmi, profil/kebijakan
+data/processed/ catalog.json, kb_chunks.jsonl, intent_dataset.csv, sales_history.json (rekap historis, tanpa data pribadi)
+source/         salinan repo tim DS (data transaksi mentah), tidak di-commit
 data/eval/      holdout manual + pertanyaan di luar konteks
 models/         intent_clf.joblib + metrics.json
-scripts/        build_knowledge_base.py, generate_intent_dataset.py, train_intent.py, make_notebooks.py
+scripts/        build_knowledge_base.py, build_sales_history.py, generate_intent_dataset.py, train_intent.py, make_notebooks.py
 notebooks/      01–03
 test/           pytest (Gemini di-mock)
 docs/           arsitektur, kontrak API, perbandingan model

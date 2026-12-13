@@ -46,6 +46,7 @@ class Settings:
 
     model_path: Path = BASE_DIR / "models" / "intent_clf.joblib"
     kb_path: Path = BASE_DIR / "data" / "processed" / "kb_chunks.jsonl"
+    sales_history_path: Path = BASE_DIR / "data" / "processed" / "sales_history.json"
     vectorstore_dir: Path = BASE_DIR / "vectorstore"
     prompts_dir: Path = BASE_DIR / "app" / "prompts"
 

@@ -1,0 +1,141 @@
+"""Data penjualan historis dari dataset tim DS untuk chatbot owner.
+
+sales_context dari backend hanya berisi periode terkini (hari ini, bulan ini, bulan lalu).
+Untuk pertanyaan periode lain ("omzet Juli 2026", "tahun 2024"), modul ini mengambil rekap
+yang sudah dihitung oleh scripts/build_sales_history.py, lalu hanya periode yang ditanyakan
+yang dikirim ke Gemini (agar prompt tetap kecil). Gemini tidak menghitung angka apa pun.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+from datetime import date, datetime
+from pathlib import Path
+
+from app.services.preprocess import normalize_text
+
+log = logging.getLogger(__name__)
+
+BULAN = {
+    "januari": 1, "jan": 1, "februari": 2, "feb": 2, "maret": 3, "mar": 3, "april": 4, "apr": 4,
+    "mei": 5, "juni": 6, "jun": 6, "juli": 7, "jul": 7, "agustus": 8, "agu": 8, "agt": 8, "agus": 8,
+    "september": 9, "sep": 9, "sept": 9, "oktober": 10, "okt": 10, "november": 11, "nov": 11, "nop": 11,
+    "desember": 12, "des": 12,
+}
+_BULAN_RE = "|".join(sorted(BULAN, key=len, reverse=True))
+RE_MONTH_YEAR = re.compile(rf"\b({_BULAN_RE})\b(?:\s+(?:tahun\s+)?(20\d\d)\b|\s+tahun\s+(lalu|kemarin|ini)\b)?")
+RE_ISO_MONTH = re.compile(r"\b(20\d\d)[-/](0?[1-9]|1[0-2])\b|\b(0?[1-9]|1[0-2])[-/](20\d\d)\b")
+RE_YEAR = re.compile(r"\b(20\d\d)\b")
+MAX_MONTHS = 12
+
+CATATAN = (
+    "asli = transaksi nyata UMKM. simulasi = data sintetis tim Data Science, BUKAN pembukuan nyata. "
+    "gabungan = asli + simulasi. Periode yang tidak tercantum di sini berarti tidak ada transaksi "
+    "pada sumber tersebut."
+)
+
+
+def _today(sales_context: dict | None) -> date:
+    raw = (sales_context or {}).get("dihitung_pada")
+    if isinstance(raw, str):
+        try:
+            return datetime.fromisoformat(raw).date()
+        except ValueError:
+            pass
+    return date.today()
+
+
+def extract_periods(question: str, today: date) -> tuple[list[str], list[str]]:
+    """Kembalikan (bulan 'YYYY-MM', tahun 'YYYY') yang disebut di pertanyaan."""
+    q = normalize_text(question)
+    months: list[str] = []
+    years: list[str] = []
+
+    for m in RE_ISO_MONTH.finditer(question):
+        y, mo = (m.group(1), m.group(2)) if m.group(1) else (m.group(4), m.group(3))
+        months.append(f"{int(y):04d}-{int(mo):02d}")
+
+    used_years = set()
+    relative_year_used = False
+    for m in RE_MONTH_YEAR.finditer(q):
+        mo = BULAN[m.group(1)]
+        tail = m.group(2) or m.group(3)
+        if tail and tail.isdigit():
+            y = int(tail)
+            used_years.add(tail)
+        elif tail in ("lalu", "kemarin"):
+            y, relative_year_used = today.year - 1, True
+        elif tail == "ini":
+            y, relative_year_used = today.year, True
+        else:
+            # tanpa tahun -> kemunculan terakhir bulan itu yang tidak melewati hari ini
+            y = today.year if mo <= today.month else today.year - 1
+        months.append(f"{y:04d}-{mo:02d}")
+
+    for y in RE_YEAR.findall(q):
+        if y not in used_years and not any(p.startswith(y) for p in months):
+            years.append(y)
+    if not relative_year_used:
+        if "tahun ini" in q:
+            years.append(str(today.year))
+        if "tahun lalu" in q or "tahun kemarin" in q:
+            years.append(str(today.year - 1))
+
+    dedup = lambda xs: list(dict.fromkeys(xs))  # noqa: E731
+    return dedup(months)[:MAX_MONTHS], dedup(years)
+
+
+class SalesHistory:
+    def __init__(self, path: Path):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        self.rentang = data["rentang"]
+        self.tahunan = data["tahunan"]
+        self.bulanan = data["bulanan"]
+        log.info("Data historis DS dimuat: %d bulan, %d tahun", len(self.bulanan), len(self.tahunan))
+
+    def context_for(self, question: str, sales_context: dict | None = None) -> dict:
+        """Potongan data historis yang relevan untuk satu pertanyaan owner.
+
+        Data asli adalah bawaan. Angka simulasi/gabungan hanya dikirim ke Gemini jika owner
+        memintanya, atau jika periode itu tidak punya data asli, agar Gemini tidak mencampur
+        data sintetis ke jawaban tentang pembukuan nyata.
+        """
+        months, years = extract_periods(question, _today(sales_context))
+        q = normalize_text(question)
+        wants_sim = any(w in q for w in ("simulasi", "gabungan", "sintetis", "semua data"))
+
+        def pick(entry: dict) -> dict:
+            if wants_sim or "asli" not in entry:
+                return entry if wants_sim else {k: v for k, v in entry.items() if k == "simulasi"}
+            return {"asli": entry["asli"]}
+
+        ctx: dict = {
+            "catatan": CATATAN,
+            "rentang_data": self.rentang if wants_sim else {"asli": self.rentang["asli"]},
+            # ringkas & kecil: selalu disertakan agar tren antar-tahun bisa dijawab
+            "rekap_tahunan": {y: e["asli"] for y, e in self.tahunan.items() if "asli" in e}
+            if not wants_sim else self.tahunan,
+        }
+        if months:
+            ctx["rekap_bulan_ditanyakan"] = {m: pick(self.bulanan.get(m, {})) for m in months}
+        for y in years:
+            ctx.setdefault("rekap_bulanan_tahun_ditanyakan", {})[y] = {
+                p: {src: {k: v[k] for k in ("total_omzet", "jumlah_pesanan", "jumlah_unit")} for src, v in pick(e).items()}
+                for p, e in self.bulanan.items() if p.startswith(y)
+            }
+        if not wants_sim:
+            ctx["catatan"] += (
+                " Yang dikirim di sini hanya data asli, kecuali periode yang tidak punya data asli "
+                "(ditandai dengan kunci simulasi)."
+            )
+        return ctx
+
+
+def load_sales_history(path: Path) -> SalesHistory | None:
+    try:
+        return SalesHistory(path)
+    except FileNotFoundError:
+        log.warning("%s tidak ada: chatbot owner hanya memakai sales_context dari backend. "
+                    "Jalankan: python scripts/build_sales_history.py", path)
+        return None

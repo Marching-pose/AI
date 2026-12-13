@@ -28,6 +28,7 @@ async def lifespan(app: FastAPI):
     from app.services.classifier import IntentClassifier
     from app.services.llm import get_llm
     from app.services.retriever import build_retriever
+    from app.services.sales_history import load_sales_history
 
     app.state.classifier = app.state.retriever = app.state.chat_service = None
     app.state.llm = get_llm()
@@ -43,7 +44,10 @@ async def lifespan(app: FastAPI):
     except FileNotFoundError:
         log.error("Knowledge base %s tidak ditemukan. Jalankan: python scripts/build_knowledge_base.py", settings.kb_path)
     if app.state.classifier and app.state.retriever:
-        app.state.chat_service = ChatService(app.state.classifier, app.state.retriever, app.state.llm)
+        app.state.chat_service = ChatService(
+            app.state.classifier, app.state.retriever, app.state.llm,
+            history=load_sales_history(settings.sales_history_path),
+        )
     yield
 
 

@@ -108,10 +108,11 @@ def _format_context(chunks: list[RetrievedChunk]) -> str:
 
 
 class ChatService:
-    def __init__(self, classifier: IntentClassifier, retriever, llm: GeminiClient):
+    def __init__(self, classifier: IntentClassifier, retriever, llm: GeminiClient, history=None):
         self.classifier = classifier
         self.retriever = retriever
         self.llm = llm
+        self.history = history  # SalesHistory dari dataset tim DS (opsional)
         self.customer_prompt = _load_prompt("customer_system.txt")
         self.owner_prompt = _load_prompt("owner_system.txt")
         self.few_shot = _load_few_shot()
@@ -177,13 +178,20 @@ class ChatService:
 
     # ---------------- owner ----------------
     def owner(self, question: str, sales_context: dict) -> str:
-        """Angka HANYA berasal dari sales_context (dihitung backend dari PostgreSQL).
-        Gemini hanya merangkai narasi. Error LLM diteruskan ke router -> HTTP 429/503/504."""
+        """Angka HANYA berasal dari sales_context (dihitung backend dari PostgreSQL) dan rekap
+        historis tim DS (dihitung scripts/build_sales_history.py). Gemini hanya merangkai narasi.
+        Error LLM diteruskan ke router -> HTTP 429/503/504."""
         user_turn = (
             "DATA PENJUALAN (sumber kebenaran, dihitung dari database):\n"
             f"{json.dumps(sales_context, ensure_ascii=False, indent=2)}\n\n"
-            f"PERTANYAAN OWNER: {question}"
         )
+        if self.history:
+            hist = self.history.context_for(question, sales_context)
+            user_turn += (
+                "DATA HISTORIS DATASET TIM DS (rekap per sumber: asli, simulasi, gabungan):\n"
+                f"{json.dumps(hist, ensure_ascii=False, separators=(',', ':'))}\n\n"
+            )
+        user_turn += f"PERTANYAAN OWNER: {question}"
         return self.llm.generate(self.owner_prompt, [{"role": "user", "text": user_turn}], max_tokens=700)
 
 

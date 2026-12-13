@@ -114,6 +114,8 @@ Frontend harus siap menerima `intent` dan `confidence` bernilai `null`. Respons 
 
 Chatbot owner di dashboard admin. **Express menghitung angka dari PostgreSQL setiap kali owner bertanya** (real-time), lalu mengirimnya di `sales_context`. Gemini hanya merangkai penjelasan dan tidak pernah menghitung atau mengarang angka. Layanan Gen AI tidak punya akses ke database.
 
+**Data historis (tanpa perubahan request/response):** untuk periode yang tidak ada di `sales_context` (misalnya "omzet Juli 2026" atau "tahun 2024"), layanan Gen AI memakai rekap dataset transaksi tim DS yang sudah tersimpan di layanan. Jawaban selalu menyebut sumbernya: **data transaksi asli** (bawaan), atau **data simulasi / gabungan tim DS** (hanya jika owner memintanya atau data asli periode itu tidak ada, dengan keterangan bukan pembukuan nyata). Jika periode ada di `sales_context`, angka dari backend yang dipakai.
+
 ```
 Owner bertanya di dashboard → Express query PostgreSQL saat itu juga → POST /api/v1/chat/owner
 {question, sales_context} → Gemini menjelaskan angka → jawaban ke dashboard
@@ -172,7 +174,7 @@ Express **selalu mengirim paket yang sama** setiap kali owner bertanya, apa pun 
 
 **Data kosong:** Express selalu mengirim ketujuh wilayah di `omzet_per_wilayah_bulan_ini` (yang kosong bernilai `0`), ditambah item `"Belum diketahui"` jika ada pesanan yang wilayahnya belum diisi. `produk_terlaris_bulan_ini` bisa berupa `[]`, dan omzet bisa `0`. Chatbot menjawab "belum ada pesanan" untuk nilai 0 atau `[]`, dan tidak mengarang angka.
 
-Pertanyaan di luar paket (misalnya "omzet tahun 2023?") dijawab jujur bahwa data belum tersedia di ringkasan, lalu owner diarahkan ke menu laporan.
+Pertanyaan periode lain dijawab dari rekap historis dataset tim DS (lihat di atas). Jika periode itu juga tidak ada di dataset DS, chatbot menjawab jujur bahwa datanya belum tersedia dan mengarahkan owner ke menu laporan.
 
 ### Data yang perlu disiapkan backend
 

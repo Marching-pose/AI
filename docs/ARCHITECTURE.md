@@ -40,6 +40,8 @@
 
 Express menghitung ringkasan penjualan dari PostgreSQL, lalu mengirimnya di field `sales_context` ke `/api/v1/chat/owner`. Gemini hanya merangkai penjelasan, sehingga angka selalu sama dengan catatan transaksi dan layanan Gen AI tidak perlu akses ke database.
 
+Untuk periode di luar `sales_context`, layanan menambahkan rekap historis dari dataset transaksi tim DS (`data/processed/sales_history.json`, dibuat oleh `scripts/build_sales_history.py`). Rekap dipisah per sumber: asli, simulasi, dan gabungan. Secara bawaan hanya data asli yang dikirim ke Gemini; data simulasi hanya dikirim jika diminta atau jika periode itu tidak punya data asli, dan selalu diberi label "bukan pembukuan nyata".
+
 ## Alur data
 
 ```
