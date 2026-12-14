@@ -47,6 +47,8 @@ Hasil chatbot pelanggan di bawah sudah dicoba langsung ke layanan AI (Hugging Fa
 |---|---|---|
 | 14 | Toko buka jam berapa? | **09.00–17.00 WIB**. |
 | 15 | Alamat tokonya di mana? | **Jl. Golo, UH V No.896, Pandeyan, Kec. Umbulharjo, Kota Yogyakarta**. |
+| 15a | Alamat tokonya di mana dan buka di jam berapa | Menyebut **alamat dan jam buka** dalam satu jawaban. Sebelumnya alamat dijawab "belum tersedia"; ini sudah diperbaiki. |
+| 15b | Harga bass drum 16 inch dan alamat tokonya | **Keterbatasan yang diketahui:** pertanyaan yang mencampur produk dan info toko hanya menjawab harganya (Rp 340.000); alamat dijawab "belum tersedia", karena 4 dokumen yang diambil semuanya soal bass drum. Sarankan bertanya satu per satu. Jangan dianggap bug frontend. |
 
 ### A5. Keluhan (diteruskan ke owner)
 

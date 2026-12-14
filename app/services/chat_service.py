@@ -155,7 +155,12 @@ class ChatService:
         no_context_msg: str = MSG_NO_CONTEXT, score_factor: float = 1.0,
     ) -> ChatResult:
         chunks = self.retriever.search(message, k=settings.retriever_top_k)
-        relevant = [c for c in chunks if c.score >= self.retriever.min_score * score_factor]
+        # score_factor hanya menjadi gerbang (dokumen teratas harus sangat mirip). Setelah lolos,
+        # dokumen lain cukup ambang normal agar pertanyaan gabungan ("alamat dan jam buka")
+        # tidak kehilangan bagian keduanya.
+        if not chunks or max(c.score for c in chunks) < self.retriever.min_score * score_factor:
+            chunks = []
+        relevant = [c for c in chunks if c.score >= self.retriever.min_score]
         sources = [{"title": c.title, "source": c.source, "score": c.score} for c in relevant]
         wa = whatsapp_url(f"Halo Marching Pose, saya ingin bertanya: {message}")
 

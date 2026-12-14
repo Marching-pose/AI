@@ -183,3 +183,43 @@ def test_owner_regions_are_completed_with_zero(client):
         assert prompt.count('"wilayah": "D.I. Yogyakarta"') == 1  # tidak diduplikasi
     finally:
         svc.llm = old
+
+
+class _FixedRetriever:
+    """Retriever palsu dengan skor tetap (meniru hybrid: min_score 0.22)."""
+    name, min_score = "fixed", 0.22
+
+    def __init__(self, scored):
+        self.scored = scored
+
+    def search(self, query, k=4):
+        from app.services.retriever import RetrievedChunk
+        return [RetrievedChunk(f"c{i}", f"isi {t}", "faq", t, s) for i, (t, s) in enumerate(self.scored)][:k]
+
+
+def _customer_with(client, retriever, message):
+    svc = client.app.state.chat_service
+    fake = FakeLLM("Jawaban palsu.")
+    old = svc.llm, svc.retriever
+    svc.llm, svc.retriever = fake, retriever
+    try:
+        body = client.post("/api/v1/chat/customer", json={"message": message}, headers=HEADERS).json()
+    finally:
+        svc.llm, svc.retriever = old
+    return body, fake
+
+
+def test_lainnya_strict_threshold_is_gate_only(client):
+    # Bug FE: "Alamat tokonya di mana dan buka di jam berapa" -> Jam buka 0.455, Alamat toko 0.368.
+    # Ambang ketat (0.22 x 1.8) hanya untuk dokumen teratas; "Alamat toko" tetap ikut ke konteks.
+    ret = _FixedRetriever([("Jam buka", 0.455), ("Alamat toko", 0.368), ("Lokasi kantor", 0.15)])
+    body, fake = _customer_with(client, ret, "Alamat tokonya di mana dan buka di jam berapa")
+    assert body["intent"] == "lainnya" and body["route"] == "rag"
+    assert [s["title"] for s in body["sources"]] == ["Jam buka", "Alamat toko"]
+    assert "Alamat toko" in fake.calls[0][-1]["text"]
+
+
+def test_lainnya_still_refused_when_top_doc_below_gate(client):
+    ret = _FixedRetriever([("Jam buka", 0.33), ("Alamat toko", 0.30)])
+    body, fake = _customer_with(client, ret, "siapa presiden indonesia sekarang?")
+    assert body["route"] == "refusal" and fake.calls == []

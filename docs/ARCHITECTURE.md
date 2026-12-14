@@ -18,7 +18,7 @@
  │       ├─ keluhan ──────────────────► jawaban FAQ keluhan tim DS + handoff ke   │
  │       │                              owner (link WhatsApp), tanpa LLM           │
  │       └─ lainnya ──► sapaan → template │ info toko (jam buka, alamat) → RAG     │
- │                      (ambang dokumen 1,8× lebih ketat) │ tidak relevan → tolak  │
+ │                      (dok. teratas 1,8× lebih ketat)   │ tidak relevan → tolak  │
  │    confidence < 0.5 ───────────────► jalur RAG (prompt tetap menolak topik luar)│
  │ 4. Fallback: Gemini kuota habis / timeout / mati ─► jawaban dari dokumen        │
  │    paling relevan + link WhatsApp owner (fallback=true, tetap HTTP 200)         │
