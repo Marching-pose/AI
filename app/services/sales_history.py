@@ -38,8 +38,9 @@ OPTIONAL_FIELDS = {
     "omzet_per_wilayah": ("wilayah", "daerah", "kota", "provinsi", "pulau", "jogja", "yogyakarta", "diy",
                           "jawa", "sumatera", "kalimantan", "sulawesi", "bali", "maluku", "papua", "luar"),
 }
-YEARLY_WORDS = ("tahun", "tahunan", "tren", "bandingkan", "dibanding", "perbandingan", "perkembangan",
-                "naik", "turun", "pertumbuhan", "sejak", "selama")
+# pertanyaan tren umum tanpa periode spesifik ("bagaimana tren penjualan?") -> kirim rekap tahunan
+TREND_WORDS = ("tren", "tahunan", "per tahun", "tiap tahun", "setiap tahun", "dari tahun ke tahun",
+               "perkembangan", "pertumbuhan", "historis", "sejarah", "selama ini", "sejak awal")
 
 
 def wanted_fields(q: str) -> tuple[str, ...]:
@@ -151,12 +152,15 @@ class SalesHistory:
         self.bulanan = data["bulanan"]
         log.info("Data historis DS dimuat: %d bulan, %d tahun", len(self.bulanan), len(self.tahunan))
 
-    def context_for(self, question: str, sales_context: dict | None = None) -> dict:
+    def context_for(self, question: str, sales_context: dict | None = None) -> dict | None:
         """Potongan data historis yang relevan untuk satu pertanyaan owner.
 
         Data asli adalah bawaan. Angka simulasi/gabungan hanya dikirim ke Gemini jika owner
         memintanya, atau jika periode itu tidak punya data asli, agar Gemini tidak mencampur
         data sintetis ke jawaban tentang pembukuan nyata.
+
+        Mengembalikan None jika pertanyaan cukup dijawab dari sales_context (bulan ini, bulan lalu,
+        status pesanan, dll.), agar Gemini tidak mengira pertanyaan itu tentang data historis.
         """
         months, years = extract_periods(question, _today(sales_context))
         q = normalize_text(question)
@@ -166,6 +170,9 @@ class SalesHistory:
         if not wants_sim:
             current = _sales_context_periods(sales_context)
             months = [m for m in months if m not in current]
+        trend = any(w in q for w in TREND_WORDS)
+        if not months and not years and not trend and not wants_sim:
+            return None
         fields = wanted_fields(q)
         # rincian produk/wilayah hanya ada di rekap bulanan; untuk rekap per tahun cukup angka total
         total_fields = tuple(f for f in fields if f in ("total_omzet", "jumlah_pesanan", "jumlah_unit"))
@@ -183,11 +190,10 @@ class SalesHistory:
             "catatan": CATATAN,
             "rentang_data": self.rentang if wants_sim else {"asli": self.rentang["asli"]},
         }
-        # rekap tahunan hanya untuk pertanyaan tahun/tren/perbandingan, atau jika tidak ada periode spesifik
         if years:
             # hanya tahun yang ditanyakan (tahun tanpa data asli -> simulasi berlabel)
             ctx["rekap_tahunan"] = {y: pick(self.tahunan.get(y, {}), total_fields) for y in years}
-        elif not months or any(w in q for w in YEARLY_WORDS):
+        elif not months:
             # tren umum tanpa tahun spesifik: hanya tahun yang punya data asli, kecuali simulasi diminta
             ctx["rekap_tahunan"] = {
                 y: pick(e, total_fields) for y, e in self.tahunan.items() if wants_sim or "asli" in e

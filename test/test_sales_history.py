@@ -132,8 +132,18 @@ def test_strip_misplaced_timestamp(answer, question, expected):
 
 def test_backend_period_is_not_overridden_by_history(history):
     # November 2026 = bulan_lalu di sales_context (0 pesanan) -> angka backend yang dipakai, bukan simulasi DS
-    ctx = history.context_for("omzet november 2026?", CTX)
-    assert "2026-11" not in ctx.get("rekap_bulan_ditanyakan", {})
+    assert history.context_for("omzet november 2026?", CTX) is None
     # diminta simulasi secara eksplisit -> tetap boleh
     ctx = history.context_for("omzet november 2026 data simulasi", CTX)
     assert "2026-11" in ctx["rekap_bulan_ditanyakan"]
+
+
+@pytest.mark.parametrize("question", [
+    "omzet november 2026?",          # = bulan_lalu di sales_context
+    "omzet bulan ini berapa?",
+    "berapa pesanan yang masih menunggu dp?",
+    "ada pesanan dari papua bulan ini?",
+])
+def test_no_history_block_when_backend_answers(history, question):
+    # data historis tidak dikirim sama sekali agar Gemini memakai DATA PENJUALAN dari backend
+    assert history.context_for(question, CTX) is None

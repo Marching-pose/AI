@@ -187,8 +187,8 @@ class ChatService:
             "DATA PENJUALAN (sumber kebenaran, dihitung dari database):\n"
             f"{json.dumps(sales_context, ensure_ascii=False, indent=2)}\n\n"
         )
-        if self.history:
-            hist = self.history.context_for(question, sales_context)
+        hist = self.history.context_for(question, sales_context) if self.history else None
+        if hist:
             user_turn += (
                 "DATA HISTORIS DATASET TIM DS (rekap per sumber: asli, simulasi, gabungan):\n"
                 f"{json.dumps(hist, ensure_ascii=False, separators=(',', ':'))}\n\n"

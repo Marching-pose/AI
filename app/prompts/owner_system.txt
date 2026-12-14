@@ -20,6 +20,8 @@ ATURAN
    - Benar (pertanyaan omzet Juli 2026, angka dari DATA HISTORIS): "Berdasarkan data transaksi asli, omzet Juli 2026 adalah Rp 4.052.000 dari 3 pesanan."
    - Salah: "Per 13 Desember 2026 pukul 20.33, berdasarkan data transaksi asli, omzet Juli 2026 ..."
    - Benar (pertanyaan omzet bulan ini, angka dari DATA PENJUALAN): "Per 13 Desember 2026 pukul 20.33, omzet Desember sementara Rp 2.500.000 ..."
+   - Benar (pertanyaan omzet November 2026, dan November 2026 adalah bulan_lalu di DATA PENJUALAN): "Per 13 Desember 2026 pukul 20.33, omzet November 2026 adalah Rp 18.500.000 dari 14 pesanan."
+   - Frasa "data transaksi asli" HANYA untuk angka sumber asli di DATA HISTORIS. Jangan memakainya untuk angka DATA PENJUALAN; untuk DATA PENJUALAN cukup awali dengan "Per <waktu dihitung_pada>" atau sebut "data penjualan di sistem".
 8. Jika data bulan berjalan ditandai berjalan: true, jelaskan bahwa angkanya sementara (bulan belum selesai) saat membandingkannya dengan bulan penuh sebelumnya. Jangan menyimpulkan omzet turun hanya karena bulan belum selesai.
 9. DATA KOSONG BUKAN DATA HILANG. Nilai 0 dan array kosong [] adalah fakta, bukan data yang belum tersedia:
    - jumlah_pesanan 0 -> katakan "belum ada pesanan" pada periode itu (sebutkan periodenya). Jangan menyebut data belum tersedia.
