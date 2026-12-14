@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
-from app.config import settings
+from app.config import WILAYAH, settings
 from app.services.classifier import IntentClassifier
 from app.services.llm import GeminiClient, LLMError
 from app.services.preprocess import normalize_text
@@ -182,6 +182,7 @@ class ChatService:
         """Angka HANYA berasal dari sales_context (dihitung backend dari PostgreSQL) dan rekap
         historis tim DS (dihitung scripts/build_sales_history.py). Gemini hanya merangkai narasi.
         Error LLM diteruskan ke router -> HTTP 429/503/504."""
+        sales_context = complete_regions(sales_context)
         user_turn = (
             "DATA PENJUALAN (sumber kebenaran, dihitung dari database):\n"
             f"{json.dumps(sales_context, ensure_ascii=False, indent=2)}\n\n"
@@ -197,6 +198,20 @@ class ChatService:
         if self.history:
             answer = strip_misplaced_timestamp(answer, question, sales_context)
         return answer
+
+
+def complete_regions(sales_context: dict) -> dict:
+    """Backend hanya mengirim wilayah yang ada pesanannya. Lengkapi ketujuh wilayah dengan 0 agar
+    Gemini menjawab "belum ada pesanan" untuk wilayah kosong, bukan "data belum tersedia".
+    Bucket lain dari backend ("Tidak diketahui", "Lainnya") dipertahankan apa adanya."""
+    rows = sales_context.get("omzet_per_wilayah_bulan_ini")
+    if not isinstance(rows, list):
+        return sales_context
+    present = {r.get("wilayah") for r in rows if isinstance(r, dict)}
+    missing = [{"wilayah": w, "total_omzet": 0, "jumlah_pesanan": 0} for w in WILAYAH if w not in present]
+    if not missing:
+        return sales_context
+    return {**sales_context, "omzet_per_wilayah_bulan_ini": rows + missing}
 
 
 def _fallback_text(chunk: RetrievedChunk) -> str:

@@ -93,26 +93,29 @@ Response 200:
 
 #### Fallback dari backend (layanan AI tidak bisa dihubungi)
 
-Jika layanan Gen AI mati, lambat (lebih dari 20 detik), atau error, **Express sendiri** yang menjawab `/chat/customer` ke frontend dengan status **200**:
+Jika layanan Gen AI mati, lambat (lebih dari `GENAI_TIMEOUT_MS`, bawaan 20 detik), atau error, **Express sendiri** yang menjawab `POST /chatbot/customer` ke frontend dengan status **200**. Express juga mengganti nama field: `answer` → `reply`, `whatsapp_url` → `wa_url`.
 
 ```json
 {
-  "answer": "Mohon maaf Kak, asisten sedang tidak tersedia. Silakan hubungi owner melalui WhatsApp.",
+  "reply": "Maaf, asisten sedang tidak dapat menjawab. Silakan hubungi owner Marching Pose lewat WhatsApp.",
   "intent": null,
   "confidence": null,
-  "route": "handoff",
+  "route": "fallback",
   "handoff": true,
   "fallback": true,
-  "whatsapp_url": "https://wa.me/62...",
-  "sources": []
+  "wa_url": "https://wa.me/62...",
+  "sources": [],
+  "session_id": "..."
 }
 ```
 
-Frontend harus siap menerima `intent` dan `confidence` bernilai `null`. Respons dari layanan Gen AI sendiri selalu berisi intent dan confidence (tidak pernah `null`).
+Frontend harus siap menerima `intent` dan `confidence` bernilai `null` serta `route: "fallback"`. Nilai `route` ini hanya dibuat Express; respons dari layanan Gen AI sendiri selalu berisi intent dan confidence (tidak pernah `null`) dan `route` salah satu dari `rag`, `handoff`, `greeting`, `refusal`.
 
 ## `POST /api/v1/chat/owner`
 
-Chatbot owner di dashboard admin. **Express menghitung angka dari PostgreSQL setiap kali owner bertanya** (real-time), lalu mengirimnya di `sales_context`. Gemini hanya merangkai penjelasan dan tidak pernah menghitung atau mengarang angka. Layanan Gen AI tidak punya akses ke database.
+Chatbot owner di dashboard admin. Jika layanan Gen AI gagal, Express menjawab sendiri dengan ringkasan templat dari angka `sales_context` (HTTP 200, `fallback: true`). Setiap pertanyaan dikirim tanpa riwayat percakapan, jadi pertanyaan lanjutan seperti "kalau bulan sebelumnya?" tidak dipahami; owner perlu menyebut periodenya.
+
+**Express menghitung angka dari PostgreSQL setiap kali owner bertanya** (real-time), lalu mengirimnya di `sales_context`. Gemini hanya merangkai penjelasan dan tidak pernah menghitung atau mengarang angka. Layanan Gen AI tidak punya akses ke database.
 
 **Data historis (tanpa perubahan request/response):** untuk periode yang tidak ada di `sales_context` (misalnya "omzet Juli 2026" atau "tahun 2024"), layanan Gen AI memakai rekap dataset transaksi tim DS yang sudah tersimpan di layanan. Jawaban selalu menyebut sumbernya: **data transaksi asli** (bawaan), atau **data simulasi / gabungan tim DS** (hanya jika owner memintanya atau data asli periode itu tidak ada, dengan keterangan bukan pembukuan nyata). Jika periode ada di `sales_context`, angka dari backend yang dipakai.
 
@@ -166,13 +169,14 @@ Express **selalu mengirim paket yang sama** setiap kali owner bertanya, apa pun 
 | `omzet_per_wilayah_bulan_ini` | Omzet per wilayah (7 wilayah seperti data DS) | "pelanggan luar Jogja banyak?" |
 
 **Definisi yang perlu disamakan dengan dashboard DS:**
-- **Omzet** = jumlah **harga final** pesanan. Jika harga final belum disepakati, dipakai **harga estimasi**. Bukan `total_harga`.
-- Acuannya **tanggal pesanan (WIB)**. Pesanan yang **dibatalkan tidak dihitung**.
-- `pembayaran.sisa_pelunasan` memakai definisi nilai pesanan yang sama: (harga final, atau estimasi jika belum ada) dikurangi pembayaran yang sudah masuk, termasuk DP.
+- **Omzet** (`total_omzet`) = Σ `orders.final_total`, yaitu **harga final yang sudah disepakati** (PRD backend BR-08). Pesanan yang harganya **masih estimasi tidak masuk omzet**, tetapi **tetap dihitung** di `jumlah_pesanan`. Akibatnya `jumlah_pesanan` bisa lebih dari 0 sementara `total_omzet` 0; chatbot menjelaskan bahwa harga final pesanan tersebut belum disepakati.
+- Acuannya **tanggal pesanan dibuat (WIB)**. Pesanan yang **dibatalkan tidak dihitung**.
+- `pembayaran.sisa_pelunasan` = Σ (`final_total` − `paid_amount`) untuk pesanan non-batal yang `final_total`-nya sudah terisi dan belum lunas (posisi saat ini, semua periode).
+- Data historis tim DS (lihat di atas) memakai `Total_Harga`, karena dataset DS tidak memiliki status harga estimasi/final.
 - `selesai_bulan_ini` dihitung dari **waktu pesanan benar-benar selesai**, bukan dari perkiraan tanggal selesai.
 - Nominal dalam Rupiah (integer, tanpa titik).
 
-**Data kosong:** Express selalu mengirim ketujuh wilayah di `omzet_per_wilayah_bulan_ini` (yang kosong bernilai `0`), ditambah item `"Belum diketahui"` jika ada pesanan yang wilayahnya belum diisi. `produk_terlaris_bulan_ini` bisa berupa `[]`, dan omzet bisa `0`. Chatbot menjawab "belum ada pesanan" untuk nilai 0 atau `[]`, dan tidak mengarang angka.
+**Data kosong:** Express hanya mengirim wilayah di `omzet_per_wilayah_bulan_ini` yang **ada pesanannya**. Layanan Gen AI melengkapi sisa dari 7 wilayah dengan nilai `0` sebelum dikirim ke Gemini, sehingga pertanyaan seperti "ada pesanan dari Papua?" dijawab "belum ada pesanan", bukan "data belum tersedia". Selain 7 wilayah, Express dapat mengirim `"Tidak diketahui"` (provinsi kosong) dan `"Lainnya"` (provinsi tidak dikenali); keduanya disebut apa adanya oleh chatbot. `produk_terlaris_bulan_ini` bisa berupa `[]`, dan omzet bisa `0`. Chatbot menjawab "belum ada pesanan" untuk nilai 0 atau `[]`, dan tidak mengarang angka.
 
 Pertanyaan periode lain dijawab dari rekap historis dataset tim DS (lihat di atas). Jika periode itu juga tidak ada di dataset DS, chatbot menjawab jujur bahwa datanya belum tersedia dan mengarahkan owner ke menu laporan.
 
@@ -189,8 +193,8 @@ Cara mengambil data dari database diserahkan ke tim backend. Yang dibutuhkan cha
 | `produk_terlaris_bulan_ini` | Lima produk dengan **jumlah unit terbanyak** pada pesanan bulan ini, masing-masing dengan jumlah unit dan total nilainya. |
 | `status_pesanan_aktif` | Jumlah pesanan yang **saat ini** berstatus menunggu DP, dalam produksi, dan siap kirim (tidak dibatasi bulan). |
 | `selesai_bulan_ini` | Jumlah pesanan yang **benar-benar selesai** (berdasarkan waktu selesai) pada bulan ini. |
-| `pembayaran` | Untuk pesanan yang belum lunas: **total sisa tagihan** (harga final atau estimasi, dikurangi pembayaran yang sudah masuk, termasuk DP) dan **jumlah pesanannya**. |
-| `omzet_per_wilayah_bulan_ini` | Total nilai dan jumlah pesanan bulan ini **per wilayah**, memakai 7 wilayah yang sama dengan data DS (D.I. Yogyakarta, Jawa Non-DIY, Sumatera, Kalimantan, Sulawesi, Bali & Nusa Tenggara, Maluku & Papua). Ketujuhnya selalu dikirim (0 jika kosong), ditambah `"Belum diketahui"` jika ada pesanan tanpa wilayah. |
+| `pembayaran` | Untuk pesanan yang harga finalnya sudah disepakati dan belum lunas: **total sisa tagihan** (harga final dikurangi pembayaran yang sudah masuk, termasuk DP) dan **jumlah pesanannya**. |
+| `omzet_per_wilayah_bulan_ini` | Total nilai dan jumlah pesanan bulan ini **per wilayah**, memakai 7 wilayah yang sama dengan data DS (D.I. Yogyakarta, Jawa Non-DIY, Sumatera, Kalimantan, Sulawesi, Bali & Nusa Tenggara, Maluku & Papua). Hanya wilayah yang ada pesanannya yang dikirim (layanan Gen AI melengkapi sisanya dengan 0), ditambah `"Tidak diketahui"` atau `"Lainnya"` bila ada. |
 
 Catatan:
 - Nominal dikirim sebagai angka bulat Rupiah tanpa titik, misalnya `12400000`.

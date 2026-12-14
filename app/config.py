@@ -12,6 +12,12 @@ load_dotenv(BASE_DIR / ".env")
 
 INTENTS = ["tanya_produk", "pemesanan", "keluhan", "lainnya"]
 
+# 7 wilayah yang dipakai tim DS dan backend (utils/region.js)
+WILAYAH = [
+    "D.I. Yogyakarta", "Jawa Non-DIY", "Sumatera", "Kalimantan",
+    "Sulawesi", "Bali & Nusa Tenggara", "Maluku & Papua",
+]
+
 
 def _float(name: str, default: float) -> float:
     try:

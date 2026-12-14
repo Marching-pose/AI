@@ -162,3 +162,24 @@ def test_gemini_client_timeout_below_backend_limit():
     opts = GeminiClient("dummy-key", "m", 15, 0.3)._client._api_client._http_options
     assert opts.timeout == 15000
     assert opts.retry_options.attempts == 1
+
+
+def test_owner_regions_are_completed_with_zero(client):
+    # backend hanya mengirim wilayah yang ada pesanannya; 7 wilayah dilengkapi 0 sebelum ke Gemini
+    from app.config import WILAYAH
+    svc = client.app.state.chat_service
+    old = svc.llm
+    try:
+        svc.llm = FakeLLM("ok")
+        ctx = {"bulan_ini": {"periode": "2026-12", "total_omzet": 950000, "jumlah_pesanan": 2},
+               "omzet_per_wilayah_bulan_ini": [
+                   {"wilayah": "D.I. Yogyakarta", "total_omzet": 950000, "jumlah_pesanan": 1},
+                   {"wilayah": "Tidak diketahui", "total_omzet": 0, "jumlah_pesanan": 1}]}
+        r = client.post("/api/v1/chat/owner", json={"question": "ada pesanan dari papua?", "sales_context": ctx}, headers=HEADERS)
+        assert r.status_code == 200
+        prompt = svc.llm.calls[0][0]["text"]
+        for w in WILAYAH + ["Tidak diketahui"]:
+            assert f'"wilayah": "{w}"' in prompt, w
+        assert prompt.count('"wilayah": "D.I. Yogyakarta"') == 1  # tidak diduplikasi
+    finally:
+        svc.llm = old
