@@ -85,7 +85,7 @@ Stopword **tidak** dihapus, karena kata seperti "tidak", "belum", dan "kok" adal
   | Hybrid (dipakai) | 0,69 | 0,88 |
 
   Pada knowledge base baru ini, hybrid belum lebih baik daripada TF-IDF untuk hit@1. Keduanya sama untuk hit@4, yaitu jumlah dokumen yang dikirim ke Gemini. Hybrid tetap dipakai karena embedding menangkap makna ("kirim ke papua" → pengiriman luar pulau) dan menolak lebih banyak pertanyaan di luar konteks sebelum memanggil LLM (lihat di bawah). Bobot 0,3 sengaja tidak di-tuning ulang pada 16 pertanyaan yang sama agar tidak overfitting.
-- **Prompt terstruktur:** system prompt dengan aturan (hanya dari konteks, harga sesuai katalog resmi, tidak menebak harga produk yang tidak ada, arahkan ke WhatsApp owner jika konteks memintanya, sapaan "Kak", maksimal 4 kalimat, tahan prompt injection) ditambah 4 contoh few-shot. Lihat `app/prompts/`.
+- **Prompt terstruktur:** system prompt dengan aturan (hanya dari konteks, harga sesuai katalog resmi, tidak menebak harga produk yang tidak ada, arahkan ke WhatsApp owner jika konteks memintanya, sapaan "Kak", maksimal 4 kalimat, tahan prompt injection) ditambah 5 contoh few-shot (termasuk satu contoh pertanyaan gabungan "alamat dan jam buka"). Lihat `app/prompts/`.
 - **Routing:**
   - `tanya_produk` / `pemesanan` → RAG + Gemini.
   - `keluhan` → jawaban FAQ keluhan tim DS yang paling mirip (skor TF-IDF ≥ 0,30; jika tidak, template umum) + link WhatsApp owner, **tanpa** LLM.
