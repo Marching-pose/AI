@@ -223,3 +223,28 @@ def test_lainnya_still_refused_when_top_doc_below_gate(client):
     ret = _FixedRetriever([("Jam buka", 0.33), ("Alamat toko", 0.30)])
     body, fake = _customer_with(client, ret, "siapa presiden indonesia sekarang?")
     assert body["route"] == "refusal" and fake.calls == []
+
+
+def test_question_parts_split():
+    from app.services.chat_service import _question_parts
+    assert _question_parts("📍 Alamat & jam operasional toko?") == ["Alamat", "jam operasional toko"]
+    assert _question_parts("harga bass drum 16 inch dan alamat tokonya") == ["harga bass drum 16 inch", "alamat tokonya"]
+    assert _question_parts("toko buka jam berapa?") == ["toko buka jam berapa"]
+
+
+class _PartRetriever(_FixedRetriever):
+    """Pertanyaan utuh hanya menemukan dokumen jam; bagian "Alamat" menemukan alamat."""
+
+    def search(self, query, k=4):
+        from app.services.retriever import RetrievedChunk
+        if query.strip().lower() == "alamat":
+            return [RetrievedChunk("a", "isi alamat", "faq", "Alamat toko", 0.395)][:k]
+        jam = [("Profil jam", 0.54), ("Jam buka", 0.48), ("Hari buka", 0.39), ("Jam malam", 0.38)]
+        return [RetrievedChunk(f"j{i}", "isi", "faq", t, s) for i, (t, s) in enumerate(jam)][:k]
+
+
+def test_multi_part_question_keeps_each_topic(client):
+    # Bug FE: tombol "📍 Alamat & jam operasional toko?" -> 4 dokumen teratas semuanya soal jam
+    body, fake = _customer_with(client, _PartRetriever([]), "📍 Alamat & jam operasional toko?")
+    assert body["route"] == "rag" and "Alamat toko" in [s["title"] for s in body["sources"]]
+    assert len(body["sources"]) <= 6

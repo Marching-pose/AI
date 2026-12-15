@@ -62,6 +62,19 @@ LAINNYA_SCORE_FACTOR = 1.8
 # Uji 14 contoh keluhan: kecocokan benar 0.30-0.58, salah cocok ("ringnya bengkok" -> "Sudah lunas
 # belum dikirim") 0.28. Di bawah ambang -> template keluhan umum (tetap diteruskan ke owner).
 COMPLAINT_MIN_SCORE = 0.30
+# Pertanyaan gabungan ("alamat & jam buka", "harga bass drum dan alamat toko") dipecah per
+# bagian; tiap bagian dicari sendiri agar satu topik tidak memonopoli dokumen konteks.
+PART_SPLIT_RE = re.compile(r"\s*(?:[&,;?+/]|\bdan\b|\bserta\b|\bterus\b|\btrus\b)\s*", re.IGNORECASE)
+PART_TOP_K = 2       # dokumen teratas per bagian yang ditambahkan
+MAX_CONTEXT_DOCS = 6  # batas dokumen yang dikirim ke Gemini
+
+
+def _question_parts(message: str) -> list[str]:
+    # buang emoji/tanda baca di tepi bagian (tombol FE: "📍 Alamat & jam operasional toko?")
+    parts = [re.sub(r"^\W+|\W+$", "", p) for p in PART_SPLIT_RE.split(message)]
+    return [p for p in parts if sum(ch.isalpha() for ch in p) >= 4]
+
+
 MSG_FALLBACK_PREFIX = (
     "Mohon maaf Kak, asisten AI sedang tidak dapat merangkai jawaban saat ini. "
     "Berikut informasi yang paling relevan:\n\n"
@@ -150,11 +163,29 @@ class ChatService:
             whatsapp_url=whatsapp_url(f"Halo Marching Pose, saya ingin menyampaikan keluhan: {message}"),
         )
 
+    def _search(self, message: str, k: int) -> list[RetrievedChunk]:
+        """Cari dengan pertanyaan utuh, lalu tambahkan dokumen teratas tiap bagian pertanyaan."""
+        found = {c.id: c for c in self.retriever.search(message, k=k)}
+        must: set[str] = set()  # dokumen teratas tiap bagian selalu ikut
+        parts = _question_parts(message)
+        if len(parts) > 1:
+            for part in parts:
+                hits = self.retriever.search(part, k=PART_TOP_K)
+                if hits:
+                    must.add(hits[0].id)
+                for c in hits:
+                    if c.id not in found or c.score > found[c.id].score:
+                        found[c.id] = c
+        ranked = sorted(found.values(), key=lambda c: c.score, reverse=True)
+        keep = [c for c in ranked if c.id in must]
+        keep += [c for c in ranked if c.id not in must][: max(0, MAX_CONTEXT_DOCS - len(keep))]
+        return sorted(keep, key=lambda c: c.score, reverse=True)
+
     def _rag_answer(
         self, message: str, intent: str, conf: float,
         no_context_msg: str = MSG_NO_CONTEXT, score_factor: float = 1.0,
     ) -> ChatResult:
-        chunks = self.retriever.search(message, k=settings.retriever_top_k)
+        chunks = self._search(message, k=settings.retriever_top_k)
         # score_factor hanya menjadi gerbang (dokumen teratas harus sangat mirip). Setelah lolos,
         # dokumen lain cukup ambang normal agar pertanyaan gabungan ("alamat dan jam buka")
         # tidak kehilangan bagian keduanya.

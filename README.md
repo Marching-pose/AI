@@ -89,7 +89,7 @@ Stopword **tidak** dihapus, karena kata seperti "tidak", "belum", dan "kok" adal
 - **Routing:**
   - `tanya_produk` / `pemesanan` → RAG + Gemini.
   - `keluhan` → jawaban FAQ keluhan tim DS yang paling mirip (skor TF-IDF ≥ 0,30; jika tidak, template umum) + link WhatsApp owner, **tanpa** LLM.
-  - `lainnya` → sapaan dijawab template. Selain itu dicari di knowledge base dengan ambang 1,8× lebih ketat, karena FAQ DS memberi label `lainnya` juga untuk info toko. Info toko asli memiliki skor ≥ 0,42, sedangkan pertanyaan di luar topik ≤ 0,33. Ambang ketat ini hanya berlaku untuk dokumen teratas sebagai gerbang. Setelah lolos, dokumen lain cukup memenuhi ambang normal, supaya pertanyaan gabungan seperti "alamat dan jam buka" terjawab lengkap.
+  - `lainnya` → sapaan dijawab template. Selain itu dicari di knowledge base dengan ambang 1,8× lebih ketat, karena FAQ DS memberi label `lainnya` juga untuk info toko. Info toko asli memiliki skor ≥ 0,42, sedangkan pertanyaan di luar topik ≤ 0,33. Ambang ketat ini hanya berlaku untuk dokumen teratas sebagai gerbang. Setelah lolos, dokumen lain cukup memenuhi ambang normal, supaya pertanyaan gabungan seperti "alamat dan jam buka" terjawab lengkap. Pertanyaan gabungan juga dipecah pada "dan", "&", koma, atau "?", dan tiap bagian dicari sendiri (maksimal 6 dokumen), sehingga satu topik tidak menghabiskan semua slot dokumen.
 - **Guardrail berlapis untuk pertanyaan di luar konteks:**
   1. Tidak ada dokumen yang cukup relevan → ditolak tanpa memanggil LLM.
   2. System prompt Gemini juga menolak topik di luar usaha.
