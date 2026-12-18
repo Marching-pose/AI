@@ -151,6 +151,28 @@ uvicorn app.main:app --reload --port 8000               # Swagger: http://localh
 pytest test -q
 ```
 
+### Tautan model
+
+Model intent hasil training tersedia di Google Drive: **[Marching Pose - Model AI](https://drive.google.com/drive/folders/1pncRnd35csOa2ecjj8VwstDdbPXiHzqN?usp=sharing)**
+
+| File | Isi |
+|---|---|
+| `intent_clf.joblib` | Model klasifikasi intent (LogisticRegression, TF-IDF kata + karakter) beserta metadata label dan versi |
+| `metrics.json` | Hasil evaluasi: perbandingan 4 model, laporan per kelas, confusion matrix |
+
+File yang sama juga ada di folder `models/` repo ini, jadi langkah ini hanya perlu jika repo diunduh tanpa folder tersebut. Unduh kedua file ke folder `models/`, lalu jalankan API seperti biasa; model dimuat otomatis dari `models/intent_clf.joblib`. Untuk memuat secara manual:
+
+```python
+import joblib
+from app.services.preprocess import normalize_text
+
+artifact = joblib.load("models/intent_clf.joblib")   # wajib scikit-learn 1.9.1 (versi saat training)
+pipeline = artifact["pipeline"]                       # isi lain: artifact["labels"], artifact["meta"]
+print(pipeline.predict([normalize_text("harga bass drum brp kak?")]))   # ['tanya_produk']
+```
+
+Model embedding (`paraphrase-multilingual-MiniLM-L12-v2`) tidak ikut diunggah karena merupakan model jadi dari Hugging Face yang diunduh otomatis saat aplikasi berjalan.
+
 Notebook ada di `notebooks/` (01 data & preprocessing, 02 training & perbandingan, 03 evaluasi RAG & chatbot). Semuanya bisa dibuka di **Google Colab**, karena sel pertama otomatis meng-clone repo dan memasang dependensi. Di Colab, simpan `GEMINI_API_KEY` di menu Secrets.
 
 ## 8. Struktur folder
